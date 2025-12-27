@@ -1,6 +1,7 @@
 import Foundation
 
 /// Thread-safe container for storing Effect Tasks and cancel on de-init
+@MainActor
 final class EffectTasks: Sendable {
     private let identifiedTasksBox: LockedBox<[AnyHashable: Task<Void, Never>]> = LockedBox([:])
     private let tasksBox: LockedBox<[Task<Void, Never>]> = LockedBox([])
@@ -11,10 +12,20 @@ final class EffectTasks: Sendable {
                 dict[id]?.cancel()
                 dict[id] = task
             }
+            Task { @MainActor [id] in
+                await task.value
+                self.remove(id: id)
+            }
         } else {
             tasksBox.withValue { tasks in
                 tasks.append(task)
             }
+        }
+    }
+    
+    private func remove(id: AnyHashable) {
+        _ = identifiedTasksBox.withValue { dict in
+            dict.removeValue(forKey: id)
         }
     }
     
