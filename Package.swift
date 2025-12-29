@@ -12,17 +12,37 @@ let package = Package(
     ],
     products: [
         .library(
-            name: "SwiftUDFArchitecture",
-            targets: ["SwiftUDFArchitecture"]
+            name: "UDFArchitecture",
+            targets: ["UDFArchitecture"]
         ),
+        .library(
+            name: "UDFArchitectureObservability",
+            targets: ["UDFArchitectureObservability"]
+        ),
+    ],
+    dependencies: [
+        .package(
+            url: "https://github.com/open-telemetry/opentelemetry-swift-core.git",
+            .upToNextMajor(from: "2.3.0")
+        )
     ],
     targets: [
         .target(
-            name: "SwiftUDFArchitecture"
+            name: "UDFArchitecture"
+        ),
+        .target(
+            name: "UDFArchitectureObservability",
+            dependencies: [
+                "UDFArchitecture",
+                .product(
+                    name: "OpenTelemetryApi",
+                    package: "opentelemetry-swift-core"
+                )
+            ]
         ),
         .testTarget(
-            name: "SwiftUDFArchitectureTests",
-            dependencies: ["SwiftUDFArchitecture"]
+            name: "UDFArchitectureTests",
+            dependencies: ["UDFArchitecture"]
         ),
     ]
 )
