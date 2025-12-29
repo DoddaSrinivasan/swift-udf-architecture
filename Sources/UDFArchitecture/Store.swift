@@ -23,7 +23,9 @@ public final class Store<State, Action> {
 
     /// Dispatch an action
     public func send(_ action: Action) {
-        let effect = reducer.reduce(&state, action)
+        guard let effect = reducer.reduce(&state, action) else {
+            return
+        }
 
         let sender = Send(store: self, send: { [weak self] action in
             guard let self = self else {
@@ -31,10 +33,20 @@ public final class Store<State, Action> {
             }
             self.send(action)
         })
+        
+        // Remove existing Store task if present
+        tasks.remove(id: effect.id)
+
         let task = Task {
             await effect.run(sender)
+            
+            // Remove finished effect, if not cancelled
+            // We could have cancelled the task above with same Id
+            if !Task.isCancelled {
+                tasks.remove(id: effect.id)
+            }
         }
-        
+
         switch effect.owner {
         case .store:
             tasks.store(id: effect.id, task: task)
