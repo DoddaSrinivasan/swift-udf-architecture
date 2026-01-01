@@ -18,12 +18,16 @@ let package = Package(
         .library(
             name: "UDFArchitectureObservability",
             targets: ["UDFArchitectureObservability"]
-        ),
+        )
     ],
     dependencies: [
         .package(
             url: "https://github.com/open-telemetry/opentelemetry-swift-core.git",
             .upToNextMajor(from: "2.3.0")
+        ),
+        .package(
+            url: "https://github.com/DoddaSrinivasan/opentelemetry-swift-extras.git",
+            branch: "main"
         )
     ],
     targets: [
@@ -35,8 +39,8 @@ let package = Package(
             dependencies: [
                 "UDFArchitecture",
                 .product(
-                    name: "OpenTelemetryConcurrency",
-                    package: "opentelemetry-swift-core"
+                    name: "OpenTelemetryExtras",
+                    package: "opentelemetry-swift-extras"
                 )
             ]
         ),

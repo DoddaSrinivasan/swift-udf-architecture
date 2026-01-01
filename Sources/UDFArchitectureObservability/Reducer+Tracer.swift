@@ -1,4 +1,5 @@
 import UDFArchitecture
+import OpenTelemetryExtras
 @preconcurrency import OpenTelemetryApi
 
 extension Reducer where Action: TraceableAction, Action: Sendable {
@@ -29,7 +30,7 @@ extension Reducer where Action: TraceableAction, Action: Sendable {
                     parent: span,
                 ) { childSpan in
                     await effect.run(send)
-                    childSpan.setAttribute(
+                    childSpan?.setAttribute(
                         key: "cancelled",
                         value: .bool(Task.isCancelled)
                     )
