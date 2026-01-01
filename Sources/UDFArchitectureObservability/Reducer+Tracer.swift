@@ -17,10 +17,10 @@ extension Reducer where Action: TraceableAction, Action: Sendable {
                     return reduce(&state, action)
                 }
             ) else {
+                span.status = .ok
                 span.end()
                 return .none
             }
-            
             
             return .async(id: effect.id, owner: effect.owner) { send in
                 await childSpan(
@@ -29,11 +29,12 @@ extension Reducer where Action: TraceableAction, Action: Sendable {
                     parent: span,
                 ) { childSpan in
                     await effect.run(send)
-                    childSpan.setAttribute(
+                    childSpan?.setAttribute(
                         key: "cancelled",
                         value: .bool(Task.isCancelled)
                     )
                 }
+                span.status = .ok
                 span.end()
             }
         }
