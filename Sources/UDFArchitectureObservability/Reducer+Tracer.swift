@@ -1,3 +1,4 @@
+import Foundation
 import UDFArchitecture
 import OpenTelemetryExtras
 @preconcurrency import OpenTelemetryApi
