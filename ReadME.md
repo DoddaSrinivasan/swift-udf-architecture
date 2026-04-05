@@ -318,14 +318,57 @@ This architecture remains one-way.
 ### Solution:
 
 - SwiftUI bindings adapt UI changes into actions
-
 - State remains the single source of truth
+
+### Observation Model:
+
+- `State` is a **reference type** and must be `@Observable`
+- Views observe **state directly**, not the store
+- `Store` is a command dispatcher (view model), not the observed object
+
+### Example:
+
+```swift
+@Observable
+final class FeatureState {
+    var title = ""
+}
+
+@StateObject var state = FeatureState()
+let store = Store<FeatureState, FeatureAction>(
+    initialState: state,
+    reducer: featureReducer
+)
+
+var body: some View {
+    Text(state.title)
+    Button("Increment") { store.send(.increment) }
+}
+```
 
 ### Mental model:
 
 - SwiftUI wants two-way bindings.  
 - Reducers want one-way data flow.  
 - Adapt — don’t compromise.
+
+***
+
+## Scoped Stores
+
+Scoped stores project a parent store into a child domain.
+
+- **No effect execution** in scoped stores
+- Effects are always run by the **root store**
+- Scoped stores forward actions to the parent
+- Scoped stores derive state from parent state
+
+```swift
+let childStore = store.scope(
+    state: { $0.childState },
+    action: { .child($0) }
+)
+```
 
 ***
 
@@ -348,7 +391,6 @@ These may be added later **without changing the core model**:
 
 - Effect combinators (`merge`, `sequence`)
 
-- Scoped / child stores
 
 - Structured DI helpers
 

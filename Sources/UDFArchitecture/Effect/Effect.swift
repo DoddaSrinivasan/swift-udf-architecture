@@ -47,4 +47,16 @@ extension Effect {
     public static func action(_ action: Action) -> Effect<Action> where Action: Sendable {
         Effect(id: UUID(), owner: .store, run: { send in send(action) })
     }
+    
+    public func map<NewAction>(
+        _ transform: @escaping @Sendable (Action) -> NewAction
+    ) -> Effect<NewAction> {
+        Effect<NewAction>(
+            id: id,
+            owner: owner,
+            run: { send in
+                await run(send.contramap(transform))
+            }
+        )
+    }
 }

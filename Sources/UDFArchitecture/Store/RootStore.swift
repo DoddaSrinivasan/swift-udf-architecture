@@ -1,16 +1,11 @@
 import Observation
 
 @MainActor
-@Observable
-public final class Store<State, Action> {
+public final class RootStore<State, Action>: StoreType {
 
     public private(set) var state: State
-    
-    @ObservationIgnored
     private let reducer: Reducer<State, Action>
-
     /// Holds tasks for running Effects in a thread-safe container
-    @ObservationIgnored
     private let tasks = EffectTasks()
 
     public init(
@@ -23,10 +18,13 @@ public final class Store<State, Action> {
 
     /// Dispatch an action
     public func send(_ action: Action) {
-        guard let effect = reducer.reduce(&state, action) else {
+        guard let effect = reducer.reduce(state, action) else {
             return
         }
+        run(effect)
+    }
 
+    private func run(_ effect: Effect<Action>) {
         let sender = Send(store: self, send: { [weak self] action in
             guard let self = self else {
                 return
