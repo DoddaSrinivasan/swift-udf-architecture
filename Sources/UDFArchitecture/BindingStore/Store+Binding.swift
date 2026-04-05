@@ -13,10 +13,6 @@ public extension Store {
             }
         )
     }
-
-    var bindings: StoreBindings<State, Action> {
-        StoreBindings(store: self)
-    }
 }
 
 @MainActor
@@ -28,7 +24,9 @@ public struct StoreBindings<State, Action> {
         self.store = store
     }
 
-    public subscript<Value>(dynamicMember keyPath: ReferenceWritableKeyPath<State, Value>) -> Binding<Value> {
+    public subscript<Value>(
+        dynamicMember keyPath: ReferenceWritableKeyPath<State, Value>
+    ) -> Binding<Value> {
         store[binding: keyPath]
     }
 }
