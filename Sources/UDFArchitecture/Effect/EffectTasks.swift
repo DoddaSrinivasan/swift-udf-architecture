@@ -4,7 +4,7 @@ import Foundation
 final class EffectTasks: Sendable {
     private let identifiedTasksBox: LockedBox<[AnyHashable: Task<Void, Never>]> = LockedBox([:])
 
-    func store(id: EffectId, task: Task<Void, Never>) {
+    func store<Id: EffectId>(id: Id, task: Task<Void, Never>) {
         let key = AnyHashable(id)
         identifiedTasksBox.withValue { dict in
             dict[key]?.cancel()
@@ -12,7 +12,7 @@ final class EffectTasks: Sendable {
         }
     }
     
-    func remove(id: EffectId) {
+    func remove<Id: EffectId>(id: Id) {
         let key = AnyHashable(id)
         identifiedTasksBox.withValue { dict in
             dict[key]?.cancel()

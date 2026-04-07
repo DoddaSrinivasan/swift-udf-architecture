@@ -2,16 +2,26 @@ import Foundation
 
 public typealias EffectId = Hashable & Sendable
 public struct Effect<Action>: Sendable {
-    public let id: EffectId
+    public let id: any EffectId
     public let owner: EffectOwner
     public let run: @Sendable (_ send: Send<Action>) async -> Void
     
-    public init(
-        id: EffectId,
+    public init<Id: EffectId>(
+        id: Id,
         owner: EffectOwner,
         run: @Sendable @escaping (_: Send<Action>) async -> Void
     ) {
         self.id = id
+        self.owner = owner
+        self.run = run
+    }
+    
+    init(
+        anyId: any EffectId,
+        owner: EffectOwner,
+        run: @Sendable @escaping (_: Send<Action>) async -> Void
+    ) {
+        self.id = anyId
         self.owner = owner
         self.run = run
     }
@@ -22,15 +32,15 @@ extension Effect {
         return nil
     }
     
-    public static func cancel(
-        id: EffectId,
+    public static func cancel<Id: EffectId>(
+        id: Id,
         _ run: (@Sendable (_ send: Send<Action>) async -> Void)? = nil
     ) -> Effect<Action> {
         Effect(id: id, owner: .store, run: run ?? { _ in })
     }
 
-    public static func async(
-        id: EffectId,
+    public static func async<Id: EffectId>(
+        id: Id,
         owner: EffectOwner = .store,
         _ run: @escaping @Sendable (_ send: Send<Action>) async -> Void
     ) -> Effect {
@@ -52,7 +62,7 @@ extension Effect {
         _ transform: @escaping @Sendable (Action) -> NewAction
     ) -> Effect<NewAction> {
         Effect<NewAction>(
-            id: id,
+            anyId: id,
             owner: owner,
             run: { send in
                 await run(send.contramap(transform))

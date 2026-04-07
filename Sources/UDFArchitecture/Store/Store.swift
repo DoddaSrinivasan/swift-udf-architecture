@@ -1,8 +1,9 @@
 import Observation
 
 @dynamicMemberLookup
+@Observable
 @MainActor
-public final class Store<State, Action>: StoreType {
+public final class Store<State: Observable, Action>: Sendable {
     let store: any StoreType<State, Action>
 
     public var state: State {
@@ -48,4 +49,4 @@ public final class Store<State, Action>: StoreType {
     }
 }
 
-
+extension Store: StoreType {}

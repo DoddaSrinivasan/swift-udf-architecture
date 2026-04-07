@@ -1,14 +1,13 @@
 import Observation
 
 @MainActor
-public final class RootStore<State, Action>: StoreType {
-
-    public private(set) var state: State
+final class RootStore<State: Observable, Action> {
+    private(set) var state: State
     private let reducer: Reducer<State, Action>
     /// Holds tasks for running Effects in a thread-safe container
     private let tasks = EffectTasks()
 
-    public init(
+    init(
         initialState: State,
         reducer: Reducer<State, Action>
     ) {
@@ -17,7 +16,7 @@ public final class RootStore<State, Action>: StoreType {
     }
 
     /// Dispatch an action
-    public func send(_ action: Action) {
+    func send(_ action: Action) {
         guard let effect = reducer.reduce(state, action) else {
             return
         }
@@ -53,3 +52,5 @@ public final class RootStore<State, Action>: StoreType {
         }
     }
 }
+
+extension RootStore: StoreType {}

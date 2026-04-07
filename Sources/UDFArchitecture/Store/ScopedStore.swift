@@ -1,7 +1,10 @@
 import Observation
 
 @MainActor
-final class ScopedStore<ParentState, State, ParentAction, Action>: StoreType {
+final class ScopedStore<
+    ParentState: Observable, State: Observable,
+    ParentAction, Action
+> {
     private let childState: () -> State
     private let sendToParent: (ParentAction) -> Void
     private let fromChildAction: (Action) -> ParentAction
@@ -17,22 +20,20 @@ final class ScopedStore<ParentState, State, ParentAction, Action>: StoreType {
         self.fallbackState = fallbackState
         self.childState = { [weak parent] in
             guard let parent else {
-                assertionFailure("⚠️ Accessed ScopedStore state after parent deallocation.")
+//                assertionFailure("⚠️ Accessed ScopedStore state after parent deallocation.")
                 return fallbackState
             }
             return toChildState(parent.state)
         }
         self.sendToParent = { [weak parent] action in
             guard let parent else {
-                assertionFailure("⚠️ Sent action to ScopedStore after parent deallocation.")
+//                assertionFailure("⚠️ Sent action to ScopedStore after parent deallocation.")
                 return
             }
             parent.send(action)
         }
     }
 
-    // TODO: Check if this is needed
-    @ObservationTracked
     var state: State {
         childState()
     }
@@ -43,6 +44,7 @@ final class ScopedStore<ParentState, State, ParentAction, Action>: StoreType {
 }
 
 extension StoreType {
+    @MainActor
     func scope<ChildState, ChildAction>(
         state toChildState: @escaping (State) -> ChildState,
         action fromChildAction: @escaping (ChildAction) -> Action
@@ -54,3 +56,5 @@ extension StoreType {
         )
     }
 }
+
+extension ScopedStore: StoreType {}

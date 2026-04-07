@@ -322,34 +322,36 @@ This architecture remains one-way.
 
 ### Observation Model:
 
-- `State` is a **reference type** and must be `@Observable`
-- Views observe **state directly**, not the store
-- `Store` is a command dispatcher (view model), not the observed object
+- `Store` is `@Observable`
+- `State` is also `Observable` (reference type) so mutations trigger SwiftUI updates
+
+### Binding Model:
+
+- SwiftUI bindings are created via `bind(_:)` in `Store+Bindable`
+- Binding writes update `state` directly, while reads stay in sync
 
 ### Example:
 
 ```swift
-@Observable
-final class FeatureState {
+struct FeatureState {
     var title = ""
 }
 
-@StateObject var state = FeatureState()
-let store = Store<FeatureState, FeatureAction>(
-    initialState: state,
+@State private var store = Store<FeatureState, FeatureAction>(
+    initialState: FeatureState(),
     reducer: featureReducer
 )
 
 var body: some View {
-    Text(state.title)
+    TextField("Title", text: $store.bind(\.title))
     Button("Increment") { store.send(.increment) }
 }
 ```
 
 ### Mental model:
 
-- SwiftUI wants two-way bindings.  
-- Reducers want one-way data flow.  
+- SwiftUI wants two-way bindings.
+- Reducers want one-way data flow.
 - Adapt — don’t compromise.
 
 ***
