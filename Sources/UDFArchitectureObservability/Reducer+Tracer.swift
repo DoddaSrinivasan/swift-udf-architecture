@@ -16,7 +16,7 @@ extension Reducer where Action: TraceableAction, Action: Sendable {
                 instrumentationName: instrumentationName,
                 parent: span,
                 operation: { _ in
-                    return reduce(&state, action)
+                    return reduce(state, action)
                 }
             ) else {
                 span.end()

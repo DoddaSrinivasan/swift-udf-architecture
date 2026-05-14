@@ -12,6 +12,14 @@ public struct Send<Action> {
         self._send = send
     }
 
+    init(
+        store: AnyObject?,
+        send: @escaping (Action) -> Void
+    ) {
+        self.store = store
+        self._send = send
+    }
+
     public func callAsFunction(_ action: Action) {
         guard store != nil else {
             assertionFailure(
@@ -25,5 +33,16 @@ public struct Send<Action> {
             return
         }
         _send(action)
+    }
+
+    public func contramap<NewAction>(
+        _ transform: @escaping (NewAction) -> Action
+    ) -> Send<NewAction> {
+        Send<NewAction>(
+            store: store,
+            send: { newAction in
+                self._send(transform(newAction))
+            }
+        )
     }
 }
