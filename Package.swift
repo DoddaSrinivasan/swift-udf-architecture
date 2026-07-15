@@ -1,5 +1,4 @@
-// swift-tools-version: 6.2
-// The swift-tools-version declares the minimum version of Swift required to build this package.
+// swift-tools-version: 6.3
 
 import PackageDescription
 
@@ -14,39 +13,17 @@ let package = Package(
         .library(
             name: "UDFArchitecture",
             targets: ["UDFArchitecture"]
-        ),
-        .library(
-            name: "UDFArchitectureObservability",
-            targets: ["UDFArchitectureObservability"]
         )
     ],
-    dependencies: [
-        .package(
-            url: "https://github.com/open-telemetry/opentelemetry-swift-core.git",
-            .upToNextMajor(from: "2.3.0")
-        ),
-        .package(
-            url: "https://github.com/DoddaSrinivasan/opentelemetry-swift-extras.git",
-            branch: "main"
-        )
-    ],
+    dependencies: [],
     targets: [
         .target(
             name: "UDFArchitecture"
-        ),
-        .target(
-            name: "UDFArchitectureObservability",
-            dependencies: [
-                "UDFArchitecture",
-                .product(
-                    name: "OpenTelemetryExtras",
-                    package: "opentelemetry-swift-extras"
-                )
-            ]
         ),
         .testTarget(
             name: "UDFArchitectureTests",
             dependencies: ["UDFArchitecture"]
         ),
-    ]
+    ],
+//    swiftLanguageModes: [.v6]
 )

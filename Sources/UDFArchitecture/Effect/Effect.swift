@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#endif
+
 public typealias EffectId = Hashable & Sendable
 public struct Effect<Action>: Sendable {
     public let id: any EffectId

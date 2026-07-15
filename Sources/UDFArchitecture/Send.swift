@@ -1,6 +1,6 @@
 /// A capability to send actions to a Store safely.
 /// Dropped actions are ignored if the store is deallocated.
-public struct Send<Action> {
+public struct Send<Action>: @unchecked Sendable {
     private weak var store: AnyObject?
     private let _send: (Action) -> Void
 
