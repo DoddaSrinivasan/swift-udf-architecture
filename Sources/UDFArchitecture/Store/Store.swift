@@ -1,9 +1,10 @@
 import Observation
+import SkipFuse
 
 @dynamicMemberLookup
 @Observable
 @MainActor
-public final class Store<State: Observable, Action>: Sendable {
+public final class Store<State, Action>: Sendable {
     let store: any StoreType<State, Action>
 
     public var state: State {

@@ -1,7 +1,7 @@
 import Observation
 
 @MainActor
-final class RootStore<State: Observable, Action> {
+final class RootStore<State, Action> {
     private(set) var state: State
     private let reducer: Reducer<State, Action>
     /// Holds tasks for running Effects in a thread-safe container

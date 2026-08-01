@@ -1,0 +1,9 @@
+skip:
+  mode: 'native'
+  bridging:
+    enabled: false
+    options: 'kotlincompat'
+
+
+# rm -rf .build/plugins/outputs
+# skip export --module UDFArchitecture -d Android/libs/debug/ --debug --no-export-project

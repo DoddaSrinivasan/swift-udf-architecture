@@ -1,7 +1,7 @@
 import Observation
 
 @MainActor
-protocol StoreType<State, Action>: AnyObject where State: Observable {
+protocol StoreType<State, Action>: AnyObject {
     associatedtype State
     associatedtype Action
 

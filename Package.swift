@@ -12,13 +12,34 @@ let package = Package(
     products: [
         .library(
             name: "UDFArchitecture",
+            type: .dynamic,
             targets: ["UDFArchitecture"]
         )
     ],
-    dependencies: [],
+    dependencies: [
+        .package(
+            url: "https://source.skip.tools/skip.git",
+            from: "1.2.0"
+        ),
+        .package(
+            url: "https://source.skip.tools/skip-model.git",
+            from: "1.0.0"
+        ),
+        .package(
+            url: "https://source.skip.tools/skip-fuse.git",
+            "0.0.0"..<"2.0.0"
+        ),
+    ],
     targets: [
         .target(
-            name: "UDFArchitecture"
+            name: "UDFArchitecture",
+            dependencies: [
+                .product(name: "SkipFuse", package: "skip-fuse"),
+                .product(name: "SkipModel", package: "skip-model")
+            ],
+            plugins: [
+                .plugin(name: "skipstone", package: "skip")
+            ]
         ),
         .testTarget(
             name: "UDFArchitectureTests",

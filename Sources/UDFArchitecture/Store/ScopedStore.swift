@@ -2,7 +2,7 @@ import Observation
 
 @MainActor
 final class ScopedStore<
-    ParentState: Observable, State: Observable,
+    ParentState, State,
     ParentAction, Action
 > {
     private let childState: () -> State
