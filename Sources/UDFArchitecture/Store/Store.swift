@@ -1,5 +1,7 @@
 import Observation
+#if canImport(SkipFuse)
 import SkipFuse
+#endif
 
 @dynamicMemberLookup
 @Observable
