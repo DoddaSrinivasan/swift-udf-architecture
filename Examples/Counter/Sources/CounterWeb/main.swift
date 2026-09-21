@@ -12,7 +12,8 @@ import CounterFeature
     private var subscription: StoreSubscription?
 
     @JS init() {
-        // `observe` re-arms via `Task`, which needs Swift's JS event-loop executor on wasm.
+        // `observe`'s continuous callback is delivered via the concurrency executor, which must be
+        // installed on wasm or the observation job never drains.
         JavaScriptEventLoop.installGlobalExecutor()
         store = MainActor.assumeIsolated {
             Store(initialState: CounterState(), reducer: counterReducer)

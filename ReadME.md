@@ -1,5 +1,18 @@
 # Architecture Overview
 
+## Building
+
+Toolchain: Swift 6.4 (`.swift-version`). On Swift 6.4 the default Swift Build system rejects Skip's
+product graph (`SkipLib`/`SkipUnit` statically linked by two bridge products), so build the host
+package with Skip's dynamic-library gate:
+
+```sh
+SKIP_DYNAMIC_LIBRARIES=1 swift build
+```
+
+`skip export` / `skip checkup` handle this themselves. The WebAssembly build needs no flag (Skip is
+platform-excluded): `swift build --swift-sdk swift-6.4.0-RELEASE_wasm --target UDFArchitecture`.
+
 ## Goals
 
 - Predictable state management

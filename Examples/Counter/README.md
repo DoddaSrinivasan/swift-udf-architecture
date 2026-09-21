@@ -16,12 +16,12 @@ This is a **separate package** (path-dependency on the repo root), so the root p
 
 ## Web (WebAssembly)
 
-Requires the wasm SDK matching the toolchain exactly (`swift-6.3.3-RELEASE_wasm`).
+Requires the wasm SDK matching the toolchain exactly (`swift-6.4.0-RELEASE_wasm`).
 
 Browser:
 
 ```sh
-swift package --swift-sdk swift-6.3.3-RELEASE_wasm --allow-writing-to-package-directory \
+swift package --swift-sdk swift-6.4.0-RELEASE_wasm --allow-writing-to-package-directory \
   js --default-platform browser --use-cdn
 cp index.html .build/plugins/PackageToJS/outputs/Package/
 cd .build/plugins/PackageToJS/outputs/Package && python3 -m http.server 8099
