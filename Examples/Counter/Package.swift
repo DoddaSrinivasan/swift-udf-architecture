@@ -27,8 +27,13 @@ let package = Package(
             name: "CounterWeb",
             dependencies: [
                 "CounterFeature",
-                .product(name: "JavaScriptKit", package: "JavaScriptKit"),
-                .product(name: "JavaScriptEventLoop", package: "JavaScriptKit")
+                .product(name: "JavaScriptKit", package: "JavaScriptKit")
+            ],
+            swiftSettings: [
+                .enableExperimentalFeature("Extern")
+            ],
+            plugins: [
+                .plugin(name: "BridgeJS", package: "JavaScriptKit")
             ]
         ),
         .target(

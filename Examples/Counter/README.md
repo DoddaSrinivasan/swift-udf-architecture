@@ -7,7 +7,7 @@ SwiftUI UI unchanged.
 ```
 Sources/
 ├── CounterFeature/   shared State/Action/Reducer (pure, wasm-safe)
-├── CounterWeb/       executable: DOM via JavaScriptKit, drives the Store
+├── CounterWeb/       exports the Store to JS via BridgeJS (@JS); the HTML owns the UI
 └── CounterUI/        SwiftUI CounterView + #Preview
 ```
 
@@ -29,6 +29,13 @@ cd .build/plugins/PackageToJS/outputs/Package && python3 -m http.server 8099
 
 Then open <http://localhost:8099/index.html> and click `+` / `−`.
 
+`CounterWeb` exports `CounterStore` to JavaScript with BridgeJS (the `@JS` macro from
+JavaScriptKit); the buttons and count live in `index.html`, and JS calls `increment()` /
+`decrement()` / `value()` on the Swift store — no Swift code touches the DOM. This is why the target
+enables `.enableExperimentalFeature("Extern")` and the `BridgeJS` build-tool plugin.
+
+- BridgeJS is **experimental** — its maintainers note the API may change.
+- The build generates `bridge-js.d.ts` (TypeScript types for the exported store) in the output dir.
 - `--use-cdn` is mandatory for the browser — without it the generated glue imports a bare specifier
   the browser can't resolve, and the `.wasm` silently never loads.
 - Packaging wipes the output directory, so re-copy `index.html` after every build.
