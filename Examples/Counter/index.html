@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>UDF counter — SwiftWasm</title>
+  <style>
+    html { background: #fff; color-scheme: light; }
+    body {
+      background: #fff;
+      color: #111;
+      margin: 2rem;
+      font: 16px/1.5 -apple-system, system-ui, sans-serif;
+    }
+    button {
+      font-size: 1.5rem;
+      width: 3rem;
+      height: 3rem;
+      margin: 0 0.5rem;
+    }
+    h1 { display: inline-block; min-width: 3rem; text-align: center; }
+  </style>
+</head>
+<body>
+  <script type="module">
+    import { init } from './index.js';
+    await init({});
+  </script>
+</body>
+</html>

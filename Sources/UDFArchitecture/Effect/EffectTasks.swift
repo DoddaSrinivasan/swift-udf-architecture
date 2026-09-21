@@ -1,4 +1,6 @@
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl) || canImport(Android)
 import Foundation
+#endif
 
 /// Thread-safe container for storing Effect Tasks and cancel on de-init
 final class EffectTasks: Sendable {
@@ -28,16 +30,21 @@ final class EffectTasks: Sendable {
     }
 }
 
-/// Simple thread-safe mutable box
+/// Simple thread-safe mutable box.
+/// WASI wasip1 is single-threaded (one cooperative executor), so the lock is elided there.
 final class LockedBox<Value>: @unchecked Sendable {
     private var value: Value
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl) || canImport(Android)
     private let lock = NSRecursiveLock()
+    #endif
 
     init(_ value: Value) { self.value = value }
 
     func withValue<T>(_ body: (inout Value) -> T) -> T {
+        #if canImport(Darwin) || canImport(Glibc) || canImport(Musl) || canImport(Android)
         lock.lock()
         defer { lock.unlock() }
+        #endif
         return body(&value)
     }
 }

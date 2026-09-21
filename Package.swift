@@ -14,6 +14,11 @@ let package = Package(
             name: "UDFArchitecture",
             type: .dynamic,
             targets: ["UDFArchitecture"]
+        ),
+        // Automatic-linkage variant for platforms without a dynamic loader (e.g. wasm).
+        .library(
+            name: "UDFArchitectureStatic",
+            targets: ["UDFArchitecture"]
         )
     ],
     dependencies: [
@@ -34,8 +39,16 @@ let package = Package(
         .target(
             name: "UDFArchitecture",
             dependencies: [
-                .product(name: "SkipFuse", package: "skip-fuse"),
-                .product(name: "SkipModel", package: "skip-model")
+                .product(
+                    name: "SkipFuse",
+                    package: "skip-fuse",
+                    condition: .when(platforms: [.iOS, .macOS, .macCatalyst, .tvOS, .watchOS, .android, .linux])
+                ),
+                .product(
+                    name: "SkipModel",
+                    package: "skip-model",
+                    condition: .when(platforms: [.iOS, .macOS, .macCatalyst, .tvOS, .watchOS, .android, .linux])
+                )
             ],
             plugins: [
                 .plugin(name: "skipstone", package: "skip")
