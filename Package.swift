@@ -1,6 +1,13 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 
 import PackageDescription
+
+// Match Skip's own product-linkage gating: build dynamically only when Skip requests it
+// (SKIP_BRIDGE / SKIP_DYNAMIC_LIBRARIES). Otherwise use automatic linkage, so platforms without a
+// dynamic loader (e.g. wasm) link the library statically.
+let libraryType: Product.Library.LibraryType? =
+    ((Context.environment["SKIP_DYNAMIC_LIBRARIES"] ?? "0") != "0"
+        || (Context.environment["SKIP_BRIDGE"] ?? "0") != "0") ? .dynamic : nil
 
 let package = Package(
     name: "swift-udf-architecture",
@@ -12,12 +19,7 @@ let package = Package(
     products: [
         .library(
             name: "UDFArchitecture",
-            type: .dynamic,
-            targets: ["UDFArchitecture"]
-        ),
-        // Automatic-linkage variant for platforms without a dynamic loader (e.g. wasm).
-        .library(
-            name: "UDFArchitectureStatic",
+            type: libraryType,
             targets: ["UDFArchitecture"]
         )
     ],
