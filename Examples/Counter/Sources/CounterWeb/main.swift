@@ -1,4 +1,5 @@
 import JavaScriptKit
+import JavaScriptEventLoop
 import UDFArchitecture
 import CounterFeature
 
@@ -8,10 +9,23 @@ import CounterFeature
 /// On single-threaded wasip1 the calling thread is the main actor, so bridge with `assumeIsolated`.
 @JS class CounterStore {
     private let store: Store<CounterState, CounterAction>
+    private var subscription: StoreSubscription?
 
     @JS init() {
+        // `observe` re-arms via `Task`, which needs Swift's JS event-loop executor on wasm.
+        JavaScriptEventLoop.installGlobalExecutor()
         store = MainActor.assumeIsolated {
             Store(initialState: CounterState(), reducer: counterReducer)
+        }
+    }
+
+    /// Push model: JS registers a listener, Swift calls it whenever `count` changes.
+    @JS public func subscribe(_ listener: @escaping () -> Void) {
+        // wasip1 is single-threaded, so hopping the JS callback onto the main actor is race-free.
+        nonisolated(unsafe) let listener = listener
+        let store = store
+        subscription = MainActor.assumeIsolated {
+            store.observe({ $0.count }) { _ in listener() }
         }
     }
 

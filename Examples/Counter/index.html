@@ -33,8 +33,11 @@
     const countEl = document.getElementById('count');
     const render = () => { countEl.textContent = String(store.value()); };
 
-    document.getElementById('inc').onclick = () => { store.increment(); render(); };
-    document.getElementById('dec').onclick = () => { store.decrement(); render(); };
+    // Swift pushes: the store notifies us when `count` changes — no re-render after each click.
+    store.subscribe(render);
+
+    document.getElementById('inc').onclick = () => store.increment();
+    document.getElementById('dec').onclick = () => store.decrement();
     render();
   </script>
 </body>
