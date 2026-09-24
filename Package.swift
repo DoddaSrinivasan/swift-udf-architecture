@@ -63,3 +63,10 @@ let package = Package(
     ],
 //    swiftLanguageModes: [.v6]
 )
+
+// Gradle/Xcode never set WASM=1, so this drops skipstone for wasm builds only. Without it, skipstone
+// emits resource files, SwiftPM generates a `Bundle.module` accessor (umbrella Foundation), and that
+// links CoreFoundation + the ~40MB ICU tables into the wasm binary.
+if (Context.environment["WASM"] ?? "0") != "0" {
+    package.targets.first { $0.name == "UDFArchitecture" }?.plugins = []
+}
