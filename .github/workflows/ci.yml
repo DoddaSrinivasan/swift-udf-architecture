@@ -50,6 +50,29 @@ jobs:
         working-directory: Examples/Counter
         run: swift build --target CounterUI
 
+  ios:
+    name: iOS
+    # The only image with Xcode 27, whose Swift 6.4 can read this package's manifest (public preview).
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      - name: Test on iOS Simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          xcodebuild test \
+            -scheme swift-udf-architecture \
+            -destination "platform=iOS Simulator,id=$udid" \
+            -skipPackagePluginValidation -skipMacroValidation
+
   android:
     name: Android
     runs-on: ubuntu-latest
