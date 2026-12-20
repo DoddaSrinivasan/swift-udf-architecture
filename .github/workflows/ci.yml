@@ -128,11 +128,14 @@ jobs:
       - name: Install Swift 6.4.4
         run: |
           echo 6.4.4 > .swift-version
+          # swiftly exits non-zero when the toolchain's system dependencies are missing.
+          sudo apt-get update -qq && sudo apt-get install -y -qq binutils-gold libcurl4-openssl-dev
           curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
           tar zxf "swiftly-$(uname -m).tar.gz"
           ./swiftly init --quiet-shell-followup --assume-yes --skip-install
           . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
           swiftly install 6.4.4 --assume-yes
+          swiftly link
           echo "${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}" >> "$GITHUB_PATH"
 
       - name: Install Swift Android SDK and NDK
