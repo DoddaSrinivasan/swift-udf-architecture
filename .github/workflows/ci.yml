@@ -42,7 +42,8 @@ jobs:
           path: |
             .build
             Examples/Counter/.build
-          key: macos-spm-${{ hashFiles('.swift-version', 'Package.resolved') }}
+          # The manifests are in the key because a stale .build keeps modules a dependency change removed.
+          key: macos-spm-${{ hashFiles('.swift-version', 'Package.resolved', 'Package.swift', 'Examples/Counter/Package.swift') }}
 
       - name: Test
         run: swift test
@@ -65,6 +66,31 @@ jobs:
           sudo xcode-select -s "$xcode"
           xcodebuild -version
 
+      # Only the package checkouts are cached: xcodebuild clones every pin, Android-only ones included.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/SourcePackages
+          key: ios-spm-${{ hashFiles('Package.resolved') }}
+
+      # A separate verbose step, so a stalled resolve shows which package it stopped on.
+      - name: Resolve packages
+        timeout-minutes: 10
+        run: |
+          xcodebuild -resolvePackageDependencies -verbose \
+            -scheme swift-udf-architecture \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -skipPackagePluginValidation -skipMacroValidation
+
+      # Building before the simulator boots keeps the compile off a runner the simulator has overloaded.
+      - name: Build for testing
+        timeout-minutes: 20
+        run: |
+          xcodebuild build-for-testing \
+            -scheme swift-udf-architecture \
+            -destination "generic/platform=iOS Simulator" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            -skipPackagePluginValidation -skipMacroValidation
+
       # Booting separately makes a hung boot fail here, not look like slow tests.
       - name: Boot iOS Simulator
         timeout-minutes: 15
@@ -76,11 +102,12 @@ jobs:
           xcrun simctl bootstatus "$udid"
 
       - name: Test on iOS Simulator
-        timeout-minutes: 20
+        timeout-minutes: 10
         run: |
-          xcodebuild test \
+          xcodebuild test-without-building \
             -scheme swift-udf-architecture \
             -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
             -skipPackagePluginValidation -skipMacroValidation
 
   linux:
@@ -140,7 +167,8 @@ jobs:
       - name: Locate Skip
         run: |
           swift package resolve
-          skip=$(find .build/artifacts -path '*skip.artifactbundle*' -type f -name skip -perm -u+x ! -path '*/bin/*' | head -1)
+          # The bundle ships a binary per architecture; pick the runner's.
+          skip=$(find .build/artifacts -path '*skip.artifactbundle*' -path "*/$(uname -m)-*" -type f -name skip -perm -u+x ! -path '*/bin/*' | head -1)
           test -n "$skip"
           echo "SKIP=$PWD/$skip" >> "$GITHUB_ENV"
 

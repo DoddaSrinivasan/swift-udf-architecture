@@ -44,12 +44,12 @@ let package = Package(
                 .product(
                     name: "SkipFuse",
                     package: "skip-fuse",
-                    condition: .when(platforms: [.iOS, .macOS, .macCatalyst, .tvOS, .watchOS, .android, .linux])
+                    condition: .when(platforms: [.android])
                 ),
                 .product(
                     name: "SkipModel",
                     package: "skip-model",
-                    condition: .when(platforms: [.iOS, .macOS, .macCatalyst, .tvOS, .watchOS, .android, .linux])
+                    condition: .when(platforms: [.android])
                 )
             ],
             plugins: [
@@ -61,7 +61,7 @@ let package = Package(
             dependencies: ["UDFArchitecture"]
         ),
     ],
-//    swiftLanguageModes: [.v6]
+    swiftLanguageModes: [.v6]
 )
 
 // Gradle/Xcode never set WASM=1, so this drops skipstone for wasm builds only. Without it, skipstone
