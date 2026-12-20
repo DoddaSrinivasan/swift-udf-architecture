@@ -25,15 +25,15 @@ let package = Package(
     ],
     dependencies: [
         .package(
-            url: "https://source.skip.tools/skip.git",
+            url: "https://github.com/skiptools/skip.git",
             from: "1.9.11"
         ),
         .package(
-            url: "https://source.skip.tools/skip-model.git",
+            url: "https://github.com/skiptools/skip-model.git",
             from: "1.8.0"
         ),
         .package(
-            url: "https://source.skip.tools/skip-fuse.git",
+            url: "https://github.com/skiptools/skip-fuse.git",
             "1.0.3"..<"2.0.0"
         ),
     ],
