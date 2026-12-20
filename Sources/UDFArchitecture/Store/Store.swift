@@ -1,5 +1,5 @@
 import Observation
-#if canImport(SkipFuse)
+#if os(Android)
 import SkipFuse
 #endif
 
