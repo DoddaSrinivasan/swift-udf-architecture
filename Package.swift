@@ -44,12 +44,12 @@ let package = Package(
                 .product(
                     name: "SkipFuse",
                     package: "skip-fuse",
-                    condition: .when(platforms: [.android])
+                    condition: .when(platforms: [.iOS, .macOS, .macCatalyst, .tvOS, .watchOS, .android, .linux])
                 ),
                 .product(
                     name: "SkipModel",
                     package: "skip-model",
-                    condition: .when(platforms: [.android])
+                    condition: .when(platforms: [.iOS, .macOS, .macCatalyst, .tvOS, .watchOS, .android, .linux])
                 )
             ],
             plugins: [
