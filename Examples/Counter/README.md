@@ -21,7 +21,7 @@ Requires the wasm SDK matching the toolchain exactly (`swift-6.4.0-RELEASE_wasm`
 Browser:
 
 ```sh
-swift package --swift-sdk swift-6.4.0-RELEASE_wasm --allow-writing-to-package-directory \
+WASM=1 swift package --swift-sdk swift-6.4.0-RELEASE_wasm --allow-writing-to-package-directory \
   js --default-platform browser --use-cdn
 cp index.html .build/plugins/PackageToJS/outputs/Package/
 cd .build/plugins/PackageToJS/outputs/Package && python3 -m http.server 8099
@@ -36,6 +36,8 @@ enables `.enableExperimentalFeature("Extern")` and the `BridgeJS` build-tool plu
 
 - BridgeJS is **experimental** — its maintainers note the API may change.
 - The build generates `bridge-js.d.ts` (TypeScript types for the exported store) in the output dir.
+- `WASM=1` drops the library's skipstone plugin, which keeps Foundation and ~40 MB of ICU data out of
+  the `.wasm`.
 - `--use-cdn` is mandatory for the browser — without it the generated glue imports a bare specifier
   the browser can't resolve, and the `.wasm` silently never loads.
 - Packaging wipes the output directory, so re-copy `index.html` after every build.
@@ -46,7 +48,7 @@ enables `.enableExperimentalFeature("Extern")` and the `BridgeJS` build-tool plu
 the `CounterView` preview:
 
 ```sh
-swift build --target CounterUI
+SKIP_DYNAMIC_LIBRARIES=1 swift build --target CounterUI
 ```
 
 ## Android
