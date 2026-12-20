@@ -76,9 +76,6 @@ jobs:
       - name: Resolve packages
         timeout-minutes: 10
         run: |
-          # Load and free memory every 30 s tell a starved runner apart from a slow network.
-          while sleep 30; do echo "monitor: $(uptime | sed 's/.*load/load/') | $(memory_pressure -Q | tail -1)"; done &
-          trap "pkill -P $!; kill $!" EXIT
           xcodebuild -resolvePackageDependencies -verbose \
             -scheme swift-udf-architecture \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
