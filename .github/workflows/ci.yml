@@ -145,7 +145,12 @@ jobs:
             --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
           curl -fsSL -o ndk.zip "https://dl.google.com/android/repository/android-ndk-r30-$(uname -s).zip"
           unzip -qo ndk.zip -d "$RUNNER_TEMP"
-          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
+          export ANDROID_NDK_HOME="$RUNNER_TEMP/android-ndk-r30"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          # Skip looks for the NDK inside the SDK's ndk-sysroot, which this script links.
+          setup=$(find "$HOME/.config/swiftpm" "$HOME/.swiftpm" -path '*swift-6.4.4-RELEASE_android.artifactbundle/swift-android/scripts/setup-android-sdk.sh' 2>/dev/null | head -1)
+          test -n "$setup"
+          bash "$setup"
 
       # Resolving downloads Skip's Linux binary, which runs the tests on the emulator.
       - name: Locate Skip
