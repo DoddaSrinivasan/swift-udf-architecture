@@ -110,6 +110,57 @@ jobs:
             --triple aarch64-unknown-linux-android28 \
             --target UDFArchitecture
 
+  android-tests:
+    name: Android tests
+    # The emulator needs KVM, so this runs on the host rather than in the Swift container.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The Android SDK below is 6.4.4 and must match the host toolchain exactly.
+      - name: Install Swift 6.4.4
+        run: |
+          echo 6.4.4 > .swift-version
+          curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
+          tar zxf "swiftly-$(uname -m).tar.gz"
+          ./swiftly init --quiet-shell-followup --assume-yes --skip-install
+          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
+          swiftly install 6.4.4 --assume-yes
+          echo "${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}" >> "$GITHUB_PATH"
+
+      - name: Install Swift Android SDK and NDK
+        run: |
+          swift --version
+          swift sdk install https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz \
+            --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
+          curl -fsSL -o ndk.zip "https://dl.google.com/android/repository/android-ndk-r30-$(uname -s).zip"
+          unzip -qo ndk.zip -d "$RUNNER_TEMP"
+          echo "ANDROID_NDK_HOME=$RUNNER_TEMP/android-ndk-r30" >> "$GITHUB_ENV"
+
+      # Resolving downloads Skip's Linux binary, which runs the tests on the emulator.
+      - name: Locate Skip
+        run: |
+          swift package resolve
+          skip=$(find .build/artifacts -path '*skip.artifactbundle*' -type f -name skip -perm -u+x ! -path '*/bin/*' | head -1)
+          test -n "$skip"
+          echo "SKIP=$PWD/$skip" >> "$GITHUB_ENV"
+
+      - name: Test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: $SKIP android test --plain --ndk "$ANDROID_NDK_HOME"
+
   wasm:
     name: WebAssembly
     runs-on: ubuntu-latest
@@ -128,8 +179,9 @@ jobs:
           swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz \
             --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
 
-      - name: Build library
-        run: swift build --swift-sdk "$SWIFT_SDK" --target UDFArchitecture
+      # The wasm SDK runs the test binary with WasmKit.
+      - name: Test
+        run: swift test --swift-sdk "$SWIFT_SDK"
 
       # BridgeJS runs its code generator with Node.
       - uses: actions/setup-node@v5

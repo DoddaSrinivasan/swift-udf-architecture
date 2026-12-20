@@ -1,3 +1,4 @@
+#if canImport(Dispatch)
 import Dispatch
 import Testing
 @testable import UDFArchitecture
@@ -13,3 +14,4 @@ import Testing
         #expect(box.withValue { $0 } == 10_000)
     }
 }
+#endif
