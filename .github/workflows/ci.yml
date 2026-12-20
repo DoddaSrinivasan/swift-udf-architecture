@@ -42,7 +42,8 @@ jobs:
           path: |
             .build
             Examples/Counter/.build
-          key: macos-spm-${{ hashFiles('.swift-version', 'Package.resolved') }}
+          # The manifests are in the key because a stale .build keeps modules a dependency change removed.
+          key: macos-spm-${{ hashFiles('.swift-version', 'Package.resolved', 'Package.swift', 'Examples/Counter/Package.swift') }}
 
       - name: Test
         run: swift test
@@ -140,7 +141,8 @@ jobs:
       - name: Locate Skip
         run: |
           swift package resolve
-          skip=$(find .build/artifacts -path '*skip.artifactbundle*' -type f -name skip -perm -u+x ! -path '*/bin/*' | head -1)
+          # The bundle ships a binary per architecture; pick the runner's.
+          skip=$(find .build/artifacts -path '*skip.artifactbundle*' -path "*/$(uname -m)-*" -type f -name skip -perm -u+x ! -path '*/bin/*' | head -1)
           test -n "$skip"
           echo "SKIP=$PWD/$skip" >> "$GITHUB_ENV"
 
