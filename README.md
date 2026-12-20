@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/DoddaSrinivasan/swift-udf-architecture/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DoddaSrinivasan/swift-udf-architecture/actions/workflows/ci.yml)
 ![Swift 6.4](https://img.shields.io/badge/Swift-6.4-F05138?logo=swift&logoColor=white)
-![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Linux%20%7C%20Wasm-lightgrey)
+![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Wasm-lightgrey)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 A small unidirectional data flow (UDF) library for Swift. Concurrency comes first. Side effects are
