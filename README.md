@@ -1,0 +1,320 @@
+# UDF Architecture
+
+A small unidirectional data flow (UDF) library for Swift. Concurrency comes first. Side effects are
+explicit, have an owner, and can be cancelled. State changes only in a reducer, on the main actor.
+Async work runs as an `Effect` that the store owns and cancels.
+
+The same `State` / `Action` / `Reducer` runs on:
+
+- **iOS 17+, macOS 14+, Mac Catalyst 17+** with SwiftUI
+- **Android**, through [Skip](https://skip.tools) (Fuse / native mode)
+- **The web**, compiled to WebAssembly (see [`Examples/Counter`](Examples/Counter))
+
+## Contents
+
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Core concepts](#core-concepts)
+- [SwiftUI](#swiftui)
+- [WebAssembly](#webassembly)
+- [Concurrency and cancellation](#concurrency-and-cancellation)
+- [Design](#design)
+- [Building from source](#building-from-source)
+- [License](#license)
+
+## Installation
+
+Add the package with Swift Package Manager:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/DoddaSrinivasan/swift-udf-architecture.git", branch: "main")
+],
+targets: [
+    .target(
+        name: "MyFeature",
+        dependencies: [
+            .product(name: "UDFArchitecture", package: "swift-udf-architecture")
+        ]
+    )
+]
+```
+
+## Quick start
+
+A search screen whose results refresh as the user types. Typing again cancels the request that is
+still running.
+
+```swift
+import Observation
+import SwiftUI
+import UDFArchitecture
+
+@Observable
+final class SearchState {
+    var query = ""
+    var results: [String] = []
+    var isLoading = false
+}
+
+enum SearchAction: Sendable {
+    case queryChanged(String)
+    case resultsLoaded([String])
+}
+
+struct SearchAPI: Sendable {
+    func search(_ query: String) async -> [String] {
+        // Call your backend here.
+        []
+    }
+}
+
+let searchReducer = Reducer<SearchState, SearchAction> { state, action in
+    switch action {
+    case let .queryChanged(query):
+        state.query = query
+        state.isLoading = true
+        // Same id: a new search cancels and replaces the previous one.
+        return .async(id: "search") { send in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let results = await SearchAPI().search(query)
+            send(.resultsLoaded(results))
+        }
+
+    case let .resultsLoaded(results):
+        state.results = results
+        state.isLoading = false
+        return .none
+    }
+}
+
+struct SearchView: View {
+    @State private var store = Store(initialState: SearchState(), reducer: searchReducer)
+    @State private var draft = ""
+
+    var body: some View {
+        List {
+            TextField("Search", text: $draft)
+                .onChange(of: draft) { _, query in
+                    store.send(.queryChanged(query))
+                }
+            if store.isLoading {
+                ProgressView()
+            }
+            ForEach(store.results, id: \.self) { Text($0) }
+        }
+    }
+}
+```
+
+For a smaller version that runs on SwiftUI and in the browser, see the
+[Counter example](Examples/Counter).
+
+## Core concepts
+
+### Store
+
+`Store<State, Action>` holds a feature's state, runs its reducer, and owns its effects.
+
+- It is `@MainActor` and `@Observable`, so SwiftUI updates when state changes.
+- `send(_:)` is the only way in. It runs the reducer right away, on the main actor.
+- It starts the effect the reducer returns and keeps track of it.
+- When the store is deinitialized, it cancels the effects it owns.
+- `@dynamicMemberLookup` forwards reads to state: `store.results` is `store.state.results`.
+
+### Reducer
+
+```swift
+Reducer<State, Action> { state, action -> Effect<Action>? in … }
+```
+
+A reducer changes state for an action and returns **at most one** effect, or `.none`.
+
+- It runs synchronously on the main actor. Keep it fast and deterministic.
+- It contains no async code, never creates a `Task`, and performs no side effects. It *describes*
+  async work by returning an `Effect`.
+- The reducer receives `State` by value, so make `State` a class. Mutations to a struct would be lost.
+
+### Effect
+
+An `Effect` is a piece of async work. It can perform side effects (networking, persistence,
+analytics) and send actions back to the store.
+
+| Constructor | What it does |
+| --- | --- |
+| `.none` | No effect. |
+| `.async(id:owner:_:)` | Runs async work. Starting another effect with the same `id` cancels this one. |
+| `.async(owner:_:)` | Runs async work with a unique id, so it never replaces another effect. |
+| `.cancel(id:_:)` | Cancels the store-owned effect with that `id`, optionally running a replacement. |
+| `.action(_:)` | Sends one action back to the store, asynchronously. |
+| `effect.map(_:)` | Converts an effect's actions, e.g. to embed a child feature's effect in its parent. |
+
+`id` is any `Hashable & Sendable` value. `owner` defaults to `.store`. Give each kind of work its
+own id, and never reuse one id for both a `.store` and an `.application` effect: they share one
+registry, so either can cancel the other.
+
+### EffectOwner
+
+- **`.store`** (default): the store tracks the effect. It is cancelled when an effect with the same
+  `id` starts, or when the store is deinitialized.
+- **`.application`**: the store starts the effect and does not track it. Use it rarely, for
+  best-effort, fire-and-forget work such as analytics, logging, or writes that must finish. `.cancel`
+  and store deinit do not reach these effects.
+
+Even fire-and-forget work is an explicit `Effect`. It is never a bare `Task {}`.
+
+### Send
+
+`Send<Action>` is what an effect uses to send actions back. It holds the store weakly.
+
+- **Main-actor delivery.** Whatever thread the effect sends from, the action reaches the store on
+  the main actor.
+- **No resurrection.** If the store has been deallocated, the action is dropped. Debug builds
+  stop at an `assertionFailure` to show you an effect that ignored cancellation.
+
+### Scoped stores
+
+`scope` gives a child view a `Store` for its part of the parent's state and actions:
+
+```swift
+let childStore: Store<ChildState, ChildAction> = store.scope(
+    state: { $0.child },
+    action: { .child($0) }
+)
+```
+
+A scoped store has no reducer and runs no effects. It reads its state from the parent and wraps its
+actions into parent actions. The parent's reducer handles them, and the root store runs any effects.
+
+A child store holds its parent weakly, so it never keeps the parent alive. Once the parent is gone,
+the child shows the state it had when it was created and ignores the actions it is sent. This also
+applies to chains: in `store.scope(…).scope(…)`, keep a reference to the middle store for as long
+as you use the last one.
+To reuse a child reducer, call it from the parent's reducer and `map` the effect it returns into
+parent actions.
+
+## SwiftUI
+
+SwiftUI wants two-way bindings. This library keeps data flowing one way. The split:
+
+- **UI state stays in SwiftUI.** Text field drafts, focus, and sheet or scroll state are view
+  `@State`.
+- **Anything the feature cares about is an action.** Send the change with `onChange`, `onSubmit`,
+  or a button, and let the reducer update state.
+
+```swift
+@State private var draft = ""
+
+TextField("Title", text: $draft)
+    .onSubmit { store.send(.titleChanged(draft)) }
+```
+
+The store never takes writes from a binding, so every state change goes through the reducer, where
+you can see it and test it.
+
+For SwiftUI to re-render, `State` should be an `@Observable` class. `Store` does not *require*
+`State: Observable`, so the same code also transpiles for Android through Skip.
+
+## WebAssembly
+
+The library builds for WASI, where `Store` drives a browser UI. Without SwiftUI there is no render
+loop to observe state, so use `observe` instead (WASI only, `State: Observable`):
+
+```swift
+JavaScriptEventLoop.installGlobalExecutor()   // observe delivers callbacks through it
+
+let subscription = store.observe({ $0.count }) { count in
+    // Update the DOM, or call back into JavaScript.
+}
+```
+
+- `onChange` runs when the selected value changes, not for the initial value.
+- Keep the returned `StoreSubscription`. Releasing it or calling `cancel()` stops updates.
+
+[`Examples/Counter`](Examples/Counter) exports a store to JavaScript with BridgeJS and runs one
+reducer in the browser and in SwiftUI.
+
+## Concurrency and cancellation
+
+- **State** changes only on the main actor, inside `send`.
+- **Effects** run off the main actor. Everything they capture must be `Sendable`. Services they call
+  should be actors, thread-safe, or immutable.
+- **Cancellation is cooperative.** Long-running effects must check `Task.isCancelled` or call
+  `Task.checkCancellation()`, and return promptly once cancelled.
+- **Replacement by id.** Starting an effect cancels the running one with the same `id` first. This
+  gives you debounced search, restarting a request, and replacing a polling loop.
+
+Effects are tracked in `EffectTasks`, a lock-protected registry of `Task`s. It uses a lock instead
+of an actor, so registering a task never suspends. The lock is skipped on single-threaded WASI.
+
+### Talking across features
+
+Prefer explicit channels to implicit ones:
+
+1. **Stateful services**: shared, long-lived state (auth, downloads, cache).
+2. **Event streams**: broadcasting that something happened.
+3. **Command services**: write-only side effects (analytics, logging).
+4. **Coordinators** (rare): explicit flow orchestration.
+
+Long-lived work belongs in actors, services, or application-scoped managers. It does not belong in a
+store that might go away.
+
+## Design
+
+### Goals
+
+- Predictable state management
+- Effects that are explicit, have an owner, and cancel predictably
+- Simple mental models instead of magic
+- Swift Concurrency first (tasks, actors, async/await)
+- Works well with SwiftUI without compromising one-way data flow
+- Easy to reason about, debug, and test
+
+### Non-goals
+
+- A full application framework
+- Global singleton stores
+- Implicit background work
+- Abstractions that hide cancellation or ownership
+- Replacing Combine or SwiftUI
+
+### Known constraints
+
+These are deliberate tradeoffs:
+
+- A reducer returns at most one effect. `map` exists, but there are no `merge` / `sequence`
+  combinators yet.
+- Cancellation is enforced at runtime, not at compile time.
+- You need a working knowledge of Swift Concurrency.
+
+### Possible future additions
+
+Each of these fits the current model without changing it: effect combinators (`merge`,
+`sequence`), structured dependency injection, effect cancellation trees, and debug tooling.
+
+## Building from source
+
+The toolchain is Swift 6.4 (see `.swift-version`).
+
+**Host (macOS):** Swift 6.4's default build system rejects Skip's product graph unless Skip links
+dynamically:
+
+```sh
+SKIP_DYNAMIC_LIBRARIES=1 swift build
+SKIP_DYNAMIC_LIBRARIES=1 swift test
+```
+
+`skip export` and `skip checkup` set this up themselves.
+
+**WebAssembly:** this needs the matching SDK (`swift-6.4.0-RELEASE_wasm`). `WASM=1` drops the
+skipstone plugin. Without it, SwiftPM generates a `Bundle.module` accessor that links Foundation and
+about 40 MB of ICU data into the binary.
+
+```sh
+WASM=1 swift build --swift-sdk swift-6.4.0-RELEASE_wasm --target UDFArchitecture
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

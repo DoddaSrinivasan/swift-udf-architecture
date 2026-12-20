@@ -10,7 +10,7 @@ let package = Package(
         .macCatalyst(.v17)
     ],
     dependencies: [
-        .package(path: "../.."),
+        .package(name: "swift-udf-architecture", path: "../.."),
         .package(
             url: "https://github.com/swiftwasm/JavaScriptKit.git",
             .upToNextMinor(from: "0.59.0")
@@ -20,7 +20,7 @@ let package = Package(
         .target(
             name: "CounterFeature",
             dependencies: [
-                .product(name: "UDFArchitecture", package: "SwiftUDFArchitecture")
+                .product(name: "UDFArchitecture", package: "swift-udf-architecture")
             ]
         ),
         .executableTarget(

@@ -34,13 +34,14 @@ final class RootStore<State, Action> {
         // Remove existing Store task if present
         tasks.remove(id: effect.id)
 
-        let task = Task {
+        // Weak, so a running effect can't keep the store alive and block its deinit cancellation.
+        let task = Task { [weak tasks = self.tasks] in
             await effect.run(sender)
-            
+
             // Remove finished effect, if not cancelled
             // We could have cancelled the task above with same Id
             if !Task.isCancelled {
-                tasks.remove(id: effect.id)
+                tasks?.remove(id: effect.id)
             }
         }
 
