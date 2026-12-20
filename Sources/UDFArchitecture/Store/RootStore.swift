@@ -24,12 +24,20 @@ final class RootStore<State, Action> {
     }
 
     private func run(_ effect: Effect<Action>) {
-        let sender = Send(store: self, send: { [weak self] action in
-            guard let self = self else {
+        let sender = Send<Action> { [weak self] action in
+            guard let self else {
+                assertionFailure(
+                    """
+                    ⚠️ Action \(action) sent after Store was deallocated.
+
+                    This usually means an Effect is still running and did not
+                    check for cancellation (Task.isCancelled / Task.checkCancellation()).
+                    """
+                )
                 return
             }
             self.send(action)
-        })
+        }
         
         // Remove existing Store task if present
         tasks.remove(id: effect.id)

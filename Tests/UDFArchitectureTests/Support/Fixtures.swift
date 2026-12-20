@@ -26,7 +26,7 @@ enum LogAction: Sendable {
 func sleeper(_ label: String, _ sleep: Duration) -> @Sendable (Send<LogAction>) async -> Void {
     { send in
         try? await Task.sleep(for: sleep)
-        send(.record("\(label):\(Task.isCancelled ? "cancelled" : "done")"))
+        await send(.record("\(label):\(Task.isCancelled ? "cancelled" : "done")"))
     }
 }
 
@@ -52,7 +52,7 @@ let logReducer = Reducer<Log, LogAction> { log, action in
     case let .cancel(id):
         return .cancel(id: id)
     case let .cancelAndReplace(id, label):
-        return .cancel(id: id) { send in send(.record(label)) }
+        return .cancel(id: id) { send in await send(.record(label)) }
     case let .emit(event):
         return .action(.record(event))
     case let .child(childAction):
@@ -71,8 +71,9 @@ func makeChildStore(of store: Store<Log, LogAction>) -> Store<[String], ChildAct
 }
 
 /// Polls on the main actor so effect deliveries can land between checks.
+/// The timeout is generous because cold CI simulators run each test for seconds.
 @MainActor
-func waitUntil(timeout: Duration = .seconds(5), _ condition: () -> Bool) async throws {
+func waitUntil(timeout: Duration = .seconds(30), _ condition: () -> Bool) async throws {
     let deadline = ContinuousClock.now + timeout
     while !condition() && ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(5))

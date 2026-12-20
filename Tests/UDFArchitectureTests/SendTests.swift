@@ -1,60 +1,37 @@
-import Foundation
 import Testing
 @testable import UDFArchitecture
 
-private final class ThreadLog {
-    var count = 0
-    var allOnMainThread = true
-}
-
-private enum ThreadAction: Sendable {
-    case sendFromBackground
-    case increment
-}
-
 @MainActor
+private final class Recorder<Value> {
+    var values: [Value] = []
+
+    nonisolated init() {}
+}
+
 @Suite struct SendTests {
-    @Test func sendingFromTheMainThreadDeliversImmediately() {
-        let owner = Log()
-        let log = Log()
-        let send = Send<String>(store: owner, send: { log.events.append($0) })
+    @Test func eachSendIsAppliedBeforeItReturns() async {
+        let recorder = Recorder<Int>()
+        let send = Send<Int> { recorder.values.append($0) }
 
-        send("a")
-
-        #expect(log.events == ["a"])
-    }
-
-    @Test func sendingFromABackgroundThreadDeliversOnTheMainThread() async throws {
-        let store = Store<ThreadLog, ThreadAction>(
-            initialState: ThreadLog(),
-            reducer: Reducer { state, action in
-                switch action {
-                case .sendFromBackground:
-                    return .async { send in
-                        await Task.detached { send(.increment) }.value
-                    }
-                case .increment:
-                    state.allOnMainThread = state.allOnMainThread && Thread.isMainThread
-                    state.count += 1
-                    return .none
-                }
+        let lastSeenAfterEachSend = await Task.detached {
+            var seen: [Int?] = []
+            for value in 1...20 {
+                await send(value)
+                seen.append(await recorder.values.last)
             }
-        )
+            return seen
+        }.value
 
-        store.send(.sendFromBackground)
-        try await waitUntil { store.state.count > 0 }
-
-        #expect(store.state.count == 1)
-        #expect(store.state.allOnMainThread)
+        #expect(lastSeenAfterEachSend == Array(1...20))
+        #expect(await recorder.values == Array(1...20))
     }
 
-    @Test func contramapTransformsBeforeDelivering() {
-        let owner = Log()
-        let log = Log()
-        let send = Send<String>(store: owner, send: { log.events.append($0) })
+    @Test func contramapTransformsBeforeDelivering() async {
+        let recorder = Recorder<String>()
+        let send = Send<String> { recorder.values.append($0) }
 
-        send.contramap { (number: Int) in "#\(number)" }(7)
+        await send.contramap { (number: Int) in "#\(number)" }(7)
 
-        #expect(log.events == ["#7"])
+        #expect(await recorder.values == ["#7"])
     }
 }

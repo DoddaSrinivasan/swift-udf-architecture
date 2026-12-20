@@ -1,10 +1,10 @@
 {
-  "originHash" : "bf02ded23af6b180c9f1649db7c7a35f12221e9c844571638a3095c7de154599",
+  "originHash" : "c87c486d329d6431670bfe050add9c3c92ba4921035e4b6c95ff86e7b7dea300",
   "pins" : [
     {
       "identity" : "skip",
       "kind" : "remoteSourceControl",
-      "location" : "https://source.skip.tools/skip.git",
+      "location" : "https://github.com/skiptools/skip.git",
       "state" : {
         "revision" : "211ad40b5828e418ecb1c033d6a502a900f1be31",
         "version" : "1.9.11"
@@ -40,7 +40,7 @@
     {
       "identity" : "skip-fuse",
       "kind" : "remoteSourceControl",
-      "location" : "https://source.skip.tools/skip-fuse.git",
+      "location" : "https://github.com/skiptools/skip-fuse.git",
       "state" : {
         "revision" : "8b69bb0b5be7df880b8f9b3d2eb6659909a5b5c5",
         "version" : "1.0.3"
@@ -58,7 +58,7 @@
     {
       "identity" : "skip-model",
       "kind" : "remoteSourceControl",
-      "location" : "https://source.skip.tools/skip-model.git",
+      "location" : "https://github.com/skiptools/skip-model.git",
       "state" : {
         "revision" : "3de7c8315f35035a905225b9057d4272772aa0ef",
         "version" : "1.8.0"

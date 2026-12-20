@@ -1,0 +1,188 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to a PR cancels its older run; every commit on main still gets a full run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Swift 6.4's build system rejects Skip's statically linked products without this.
+  SKIP_DYNAMIC_LIBRARIES: "1"
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # swiftly installs the toolchain pinned in .swift-version.
+      - name: Install Swift
+        run: |
+          curl -fsSLO https://download.swift.org/swiftly/darwin/swiftly.pkg
+          installer -pkg swiftly.pkg -target CurrentUserHomeDirectory
+          ~/.swiftly/bin/swiftly init --quiet-shell-followup --assume-yes --skip-install
+          . "$HOME/.swiftly/env.sh"
+          swiftly install --assume-yes
+          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
+
+      - run: swift --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .build
+            Examples/Counter/.build
+          key: macos-spm-${{ hashFiles('.swift-version', 'Package.resolved') }}
+
+      - name: Test
+        run: swift test
+
+      - name: Build Counter SwiftUI example
+        working-directory: Examples/Counter
+        run: swift build --target CounterUI
+
+  ios:
+    name: iOS
+    # The only image with Xcode 27, whose Swift 6.4 can read this package's manifest (public preview).
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Select newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+
+      # Booting separately makes a hung boot fail here, not look like slow tests.
+      - name: Boot iOS Simulator
+        timeout-minutes: 15
+        run: |
+          udid=$(xcrun simctl list devices available -j \
+            | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in json.load(sys.stdin)["devices"].items() if "iOS" in r for d in ds if d["name"].startswith("iPhone")))')
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+
+      - name: Test on iOS Simulator
+        timeout-minutes: 20
+        run: |
+          xcodebuild test \
+            -scheme swift-udf-architecture \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_UDID" \
+            -skipPackagePluginValidation -skipMacroValidation
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Test
+        run: swift test
+
+  android:
+    name: Android
+    # The emulator needs KVM, so this runs on the host rather than in the Swift container.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The Android SDK below is 6.4.4 and must match the host toolchain exactly.
+      - name: Install Swift 6.4.4
+        run: |
+          echo 6.4.4 > .swift-version
+          # swiftly exits non-zero when the toolchain's system dependencies are missing.
+          sudo apt-get update -qq && sudo apt-get install -y -qq binutils-gold libcurl4-openssl-dev
+          curl -fsSLO "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
+          tar zxf "swiftly-$(uname -m).tar.gz"
+          ./swiftly init --quiet-shell-followup --assume-yes --skip-install
+          . "${SWIFTLY_HOME_DIR:-$HOME/.local/share/swiftly}/env.sh"
+          swiftly install 6.4.4 --assume-yes
+          swiftly link
+          echo "${SWIFTLY_BIN_DIR:-$HOME/.local/share/swiftly/bin}" >> "$GITHUB_PATH"
+
+      - name: Install Swift Android SDK and NDK
+        run: |
+          swift --version
+          swift sdk install https://download.swift.org/swift-6.4.4-release/android-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_android.artifactbundle.tar.gz \
+            --checksum 02cbb6152920de71709c135d21e4b6797ee136825f834ed68396246f4a20f770
+          curl -fsSL -o ndk.zip "https://dl.google.com/android/repository/android-ndk-r30-$(uname -s).zip"
+          unzip -qo ndk.zip -d "$RUNNER_TEMP"
+          export ANDROID_NDK_HOME="$RUNNER_TEMP/android-ndk-r30"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          # Skip looks for the NDK inside the SDK's ndk-sysroot, which this script links.
+          setup=$(find "$HOME/.config/swiftpm" "$HOME/.swiftpm" -path '*swift-6.4.4-RELEASE_android.artifactbundle/swift-android/scripts/setup-android-sdk.sh' 2>/dev/null | head -1)
+          test -n "$setup"
+          bash "$setup"
+
+      # Resolving downloads Skip's Linux binary, which runs the tests on the emulator.
+      - name: Locate Skip
+        run: |
+          swift package resolve
+          skip=$(find .build/artifacts -path '*skip.artifactbundle*' -type f -name skip -perm -u+x ! -path '*/bin/*' | head -1)
+          test -n "$skip"
+          echo "SKIP=$PWD/$skip" >> "$GITHUB_ENV"
+
+      - name: Test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: $SKIP android test --plain --ndk "$ANDROID_NDK_HOME"
+
+  wasm:
+    name: WebAssembly
+    runs-on: ubuntu-latest
+    container: swift:6.4.4-noble
+    timeout-minutes: 30
+    env:
+      SKIP_DYNAMIC_LIBRARIES: "0"
+      SWIFT_SDK: swift-6.4.4-RELEASE_wasm
+      # Drops skipstone so Foundation and ICU stay out of the wasm binary.
+      WASM: "1"
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install WebAssembly SDK
+        run: |
+          swift sdk install https://download.swift.org/swift-6.4.4-release/wasm-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_wasm.artifactbundle.tar.gz \
+            --checksum 01e9c7af493f398d545050d5279901fff0fd9f3d0bd2fb345fd5ea862063a734
+
+      # The wasm SDK runs the test binary with WasmKit.
+      - name: Test
+        run: swift test --swift-sdk "$SWIFT_SDK"
+
+      # BridgeJS runs its code generator with Node.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Package Counter web example
+        working-directory: Examples/Counter
+        run: |
+          swift package --swift-sdk "$SWIFT_SDK" --allow-writing-to-package-directory \
+            js --default-platform browser --use-cdn
+          test -f .build/plugins/PackageToJS/outputs/Package/CounterWeb.wasm

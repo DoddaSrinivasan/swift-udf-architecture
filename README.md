@@ -1,5 +1,10 @@
 # UDF Architecture
 
+[![CI](https://github.com/DoddaSrinivasan/swift-udf-architecture/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DoddaSrinivasan/swift-udf-architecture/actions/workflows/ci.yml)
+![Swift 6.4](https://img.shields.io/badge/Swift-6.4-F05138?logo=swift&logoColor=white)
+![Platforms](https://img.shields.io/badge/platforms-iOS%20%7C%20macOS%20%7C%20Android%20%7C%20Linux%20%7C%20Wasm-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A small unidirectional data flow (UDF) library for Swift. Concurrency comes first. Side effects are
 explicit, have an owner, and can be cancelled. State changes only in a reducer, on the main actor.
 Async work runs as an `Effect` that the store owns and cancels.
@@ -79,7 +84,7 @@ let searchReducer = Reducer<SearchState, SearchAction> { state, action in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             let results = await SearchAPI().search(query)
-            send(.resultsLoaded(results))
+            await send(.resultsLoaded(results))
         }
 
     case let .resultsLoaded(results):
@@ -166,12 +171,16 @@ Even fire-and-forget work is an explicit `Effect`. It is never a bare `Task {}`.
 
 ### Send
 
-`Send<Action>` is what an effect uses to send actions back. It holds the store weakly.
+`Send<Action>` is what an effect uses to send actions back: `await send(.loaded(value))`. It holds
+the store weakly.
 
-- **Main-actor delivery.** Whatever thread the effect sends from, the action reaches the store on
-  the main actor.
+- **Main-actor delivery.** Awaiting `send` hops to the main actor and returns once the reducer has
+  applied the action, so an effect's actions arrive in the order it sends them, on every platform.
 - **No resurrection.** If the store has been deallocated, the action is dropped. Debug builds
   stop at an `assertionFailure` to show you an effect that ignored cancellation.
+
+Views don't use `Send`: they call `store.send(_:)`, which is synchronous because views already run on
+the main actor.
 
 ### Scoped stores
 
