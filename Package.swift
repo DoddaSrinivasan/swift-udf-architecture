@@ -61,7 +61,7 @@ let package = Package(
             dependencies: ["UDFArchitecture"]
         ),
     ],
-//    swiftLanguageModes: [.v6]
+    swiftLanguageModes: [.v6]
 )
 
 // Gradle/Xcode never set WASM=1, so this drops skipstone for wasm builds only. Without it, skipstone
