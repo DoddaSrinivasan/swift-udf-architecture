@@ -108,6 +108,11 @@ jobs:
       - name: Build library
         run: swift build --swift-sdk "$SWIFT_SDK" --target UDFArchitecture
 
+      # BridgeJS runs its code generator with Node.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
       - name: Package Counter web example
         working-directory: Examples/Counter
         run: |
