@@ -205,24 +205,48 @@ parent actions.
 
 ## SwiftUI
 
-SwiftUI wants two-way bindings. This library keeps data flowing one way, so `Store` offers no
-bindings. The rule: if a control needs a `Binding`, the value it edits is view state.
+State changes only in the reducer, so nothing in a view writes to `store.state`. How a control gets
+its value to the reducer is up to you. Pick what suits the control.
 
-- **UI state stays in SwiftUI.** Text field drafts, focus, toggles, and sheet or scroll state are
-  view `@State`, and the control binds to that.
-- **Anything the feature cares about is an action.** Send the change with `onChange`, `onSubmit`,
-  or a button, and let the reducer update state. View state the feature never uses, like focus
-  or scroll position, doesn't need an action at all.
+- **UI state can stay in SwiftUI.** Focus, scroll position, and sheet state are view `@State`.
+  If the feature never needs them, they never reach the store.
+- **Anything the feature cares about is an action.** Send it with `onChange`, `onSubmit`, a button,
+  or a binding helper.
+
+### Toggles, sliders, pickers
+
+On Apple platforms, `binding(_:send:)` gives a control a `Binding` that reads from state and sends an
+action when the user changes it:
+
+```swift
+Form {
+    Toggle("Notifications", isOn: store.binding(\.notifications, send: SettingsAction.notificationsToggled))
+    Slider(value: store.binding(\.volume, send: { .volumeChanged($0) }))
+}
+```
+
+It's a helper and nothing more: the reducer still decides the value. If it rejects or clamps the
+change, the control shows what the state actually holds. On Android and the web, where the helper
+isn't available, write the same thing inline with `Binding(get:set:)`.
+
+### Text input
+
+Text changes on every keystroke, so keep a local draft and send an action once the user pauses:
 
 ```swift
 @State private var draft = ""
 
-TextField("Title", text: $draft)
-    .onSubmit { store.send(.titleChanged(draft)) }
+TextField("Search", text: $draft)
+    .task(id: draft) {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard !Task.isCancelled else { return }
+        store.send(.queryChanged(draft))
+    }
 ```
 
-The store never takes writes from a binding, so every state change goes through the reducer, where
-you can see it and test it.
+If you want the debounce under unit test, send every change instead (with `binding(_:send:)` or
+`onChange`) and debounce in the reducer: an `.async` effect with a fixed id replaces the previous
+one on every keystroke, as in the [quick start](#quick-start).
 
 For SwiftUI to re-render, `State` should be an `@Observable` class. `Store` does not *require*
 `State: Observable`, so the same code also transpiles for Android through Skip.
@@ -273,6 +297,17 @@ store that might go away.
 
 ## Design
 
+The library doesn't prescribe one way to build a feature. It takes on the parts that are hard to
+get right, and leaves the rest to you:
+
+- **Task management.** Storing, cancelling, and replacing tasks is the most error-prone part of async
+  UI code. Effects handle it, keyed by id and tied to an owner.
+- **Strict concurrency.** The library builds in Swift 6 language mode. State changes on the main
+  actor, and effects cross into it only through `Send`.
+
+Everything else, like where view state lives, how text input is debounced, or how features talk to
+each other, is your call.
+
 ### Goals
 
 - Predictable state management
@@ -286,8 +321,7 @@ store that might go away.
 
 - A full application framework
 - Global singleton stores
-- Two-way bindings into the store: views keep UI state in `@State` and send actions (see
-  [SwiftUI](#swiftui))
+- Writing state from outside the reducer, including through bindings
 - Implicit background work
 - Abstractions that hide cancellation or ownership
 - Replacing Combine or SwiftUI
