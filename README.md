@@ -205,12 +205,14 @@ parent actions.
 
 ## SwiftUI
 
-SwiftUI wants two-way bindings. This library keeps data flowing one way. The split:
+SwiftUI wants two-way bindings. This library keeps data flowing one way, so `Store` offers no
+bindings. The rule: if a control needs a `Binding`, the value it edits is view state.
 
-- **UI state stays in SwiftUI.** Text field drafts, focus, and sheet or scroll state are view
-  `@State`.
+- **UI state stays in SwiftUI.** Text field drafts, focus, toggles, and sheet or scroll state are
+  view `@State`, and the control binds to that.
 - **Anything the feature cares about is an action.** Send the change with `onChange`, `onSubmit`,
-  or a button, and let the reducer update state.
+  or a button, and let the reducer update state. View state the feature never uses, like focus
+  or scroll position, doesn't need an action at all.
 
 ```swift
 @State private var draft = ""
@@ -284,6 +286,8 @@ store that might go away.
 
 - A full application framework
 - Global singleton stores
+- Two-way bindings into the store: views keep UI state in `@State` and send actions (see
+  [SwiftUI](#swiftui))
 - Implicit background work
 - Abstractions that hide cancellation or ownership
 - Replacing Combine or SwiftUI
