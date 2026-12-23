@@ -176,8 +176,12 @@ the store weakly.
 
 - **Main-actor delivery.** Awaiting `send` hops to the main actor and returns once the reducer has
   applied the action, so an effect's actions arrive in the order it sends them, on every platform.
-- **No resurrection.** If the store has been deallocated, the action is dropped. Debug builds
-  stop at an `assertionFailure` to show you an effect that ignored cancellation.
+- **Nothing from a cancelled effect.** An action sent after the effect was cancelled or replaced is
+  dropped, so a late result never overwrites a newer one.
+- **No resurrection.** If the store has been deallocated, the action is dropped. Debug builds also
+  stop at an `assertionFailure` when the sending task was not cancelled. That means a `Send` was used
+  outside its effect's task, such as in a `Task {}` started inside the effect, or an `.application`
+  effect sent after its store was released.
 
 Views don't use `Send`: they call `store.send(_:)`, which is synchronous because views already run on
 the main actor.
@@ -276,7 +280,8 @@ reducer in the browser and in SwiftUI.
 - **Effects** run off the main actor. Everything they capture must be `Sendable`. Services they call
   should be actors, thread-safe, or immutable.
 - **Cancellation is cooperative.** Long-running effects must check `Task.isCancelled` or call
-  `Task.checkCancellation()`, and return promptly once cancelled.
+  `Task.checkCancellation()`, and return promptly once cancelled. The work runs until it does, but a
+  cancelled effect can no longer change state: its actions are dropped.
 - **Replacement by id.** Starting an effect cancels the running one with the same `id` first. This
   gives you debounced search, restarting a request, and replacing a polling loop.
 

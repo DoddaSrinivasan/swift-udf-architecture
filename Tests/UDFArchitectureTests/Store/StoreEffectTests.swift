@@ -29,11 +29,13 @@ import Testing
 @MainActor
 @Suite struct EffectReplacementTests {
     @Test func sameIdCancelsTheRunningEffect() async throws {
-        let store = makeStore()
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes)
         store.send(.run(id: "x", label: "first", sleep: .seconds(10)))
         store.send(.run(id: "x", label: "second", sleep: .milliseconds(10)))
-        try await waitUntil { store.events.count == 2 }
-        #expect(Set(store.events) == ["first:cancelled", "second:done"])
+        try await waitUntil { outcomes.values.count == 2 }
+        #expect(Set(outcomes.values) == ["first:cancelled", "second:done"])
+        #expect(store.events == ["second:done"])
     }
 
     @Test func differentIdsRunSideBySide() async throws {
@@ -56,11 +58,13 @@ import Testing
 @MainActor
 @Suite struct EffectCancellationTests {
     @Test func cancelStopsTheRunningEffect() async throws {
-        let store = makeStore()
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes)
         store.send(.run(id: "x", label: "x", sleep: .seconds(10)))
         store.send(.cancel(id: "x"))
-        try await waitUntil { !store.events.isEmpty }
-        #expect(store.events == ["x:cancelled"])
+        try await waitUntil { !outcomes.values.isEmpty }
+        #expect(outcomes.values == ["x:cancelled"])
+        #expect(store.events.isEmpty)
     }
 
     @Test func cancelLeavesOtherIdsRunning() async throws {
@@ -72,11 +76,13 @@ import Testing
     }
 
     @Test func cancelCanRunAReplacement() async throws {
-        let store = makeStore()
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes)
         store.send(.run(id: "x", label: "x", sleep: .seconds(10)))
         store.send(.cancelAndReplace(id: "x", label: "replacement"))
-        try await waitUntil { store.events.count == 2 }
-        #expect(Set(store.events) == ["x:cancelled", "replacement"])
+        try await waitUntil { !outcomes.values.isEmpty && !store.events.isEmpty }
+        #expect(outcomes.values == ["x:cancelled"])
+        #expect(store.events == ["replacement"])
     }
 
     @Test func cancelDoesNotReachApplicationOwnedEffects() async throws {
@@ -90,7 +96,8 @@ import Testing
 
 @MainActor
 @Suite struct EffectOwnershipTests {
-    // These effects never send: sending after the store is freed trips an assertionFailure.
+    // These effects never send: an application-owned one is not cancelled with its store, so sending
+    // after the store is freed trips an assertionFailure.
     // A nil owner uses the default.
     private func storeRunningEffect(
         owner: EffectOwner?,
@@ -124,6 +131,19 @@ import Testing
         try await waitUntil { probe.finished }
         #expect(released == nil)
         #expect(probe.wasCancelled)
+    }
+
+    @Test func storeOwnedEffectsCanSendAfterTheStoreIsReleased() async throws {
+        let outcomes = EffectRecorder<String>()
+        weak var released: Store<Log, LogAction>?
+        do {
+            let store = makeStore(outcomes: outcomes)
+            released = store
+            store.send(.run(id: "x", label: "x", sleep: .seconds(10)))
+        }
+        #expect(released == nil)
+        try await waitUntil { !outcomes.values.isEmpty }
+        #expect(outcomes.values == ["x:cancelled"])
     }
 
     @Test func applicationOwnedEffectsOutliveTheStore() async throws {

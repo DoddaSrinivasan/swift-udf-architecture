@@ -34,4 +34,18 @@ private final class Recorder<Value> {
 
         #expect(await recorder.values == ["#7"])
     }
+
+    @Test func sendFromACancelledTaskDeliversNothing() async {
+        let recorder = Recorder<Int>()
+        let send = Send<Int> { recorder.values.append($0) }
+
+        let task = Task.detached {
+            try? await Task.sleep(for: .seconds(10))
+            await send(1)
+        }
+        task.cancel()
+        await task.value
+
+        #expect(await recorder.values.isEmpty)
+    }
 }
