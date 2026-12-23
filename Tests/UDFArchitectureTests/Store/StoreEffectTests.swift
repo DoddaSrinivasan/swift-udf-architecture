@@ -24,6 +24,25 @@ import Testing
         try await waitUntil { !store.events.isEmpty }
         #expect(store.events == ["child:hello"])
     }
+
+    // wasip1 is single-threaded, so everything runs on the main thread there.
+    #if !os(WASI)
+    @Test func effectsRunOffTheMainActor() async throws {
+        #expect(isOnMainThread())
+
+        let ranOnMainThread = EffectRecorder<Bool>()
+        let store = Store<Log, LogAction>(
+            initialState: Log(),
+            reducer: Reducer { _, _ in
+                .async { _ in ranOnMainThread.record(isOnMainThread()) }
+            }
+        )
+        store.send(.record("start"))
+
+        try await waitUntil { !ranOnMainThread.values.isEmpty }
+        #expect(ranOnMainThread.values == [false])
+    }
+    #endif
 }
 
 @MainActor
