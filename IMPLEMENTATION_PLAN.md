@@ -194,16 +194,14 @@ Test fixtures keep their string ids.
 
 Not part of this plan. Listed so nothing from the review is lost.
 
-- **Awaiting effects outside tests.** `.refreshable` and completion-handler APIs still have no way
-  to wait for an effect. A handle returned from `send` is ruled out (see "Decided against"). Any
-  design has to leave the choice of what to wait for with the caller.
+- **Awaiting effects outside tests.** Done, through the public, state-driven `waitUntil`.
 - **Testing waits, leftovers.**
   - `settled()` has no timeout. A lost signal hangs the test; this repo's suites rely on a
     one-minute Swift Testing time limit, which is off on WebAssembly because its timer stalls the run.
   - Two WebAssembly `observe` tests still wait a fixed 50 ms to assert that no further update
     arrived. Those callbacks are not effects, so `settled()` does not cover them.
   - `waitUntil` needs OS 26 on Apple platforms (`Observations`). On WebAssembly it yields between
-    checks instead; that path is unverified for tests hosted in a browser.
+    checks only when a timeout is given; that path is unverified for tests hosted in a browser.
   - Run the suite on iOS, Linux and Android. CI does this once a PR is open.
 - **Deinit cancels but does not join.** Needs more thought on impact. Candidate: an explicit
   `await store.shutdown()` for teardown and flows such as logout-then-wipe.

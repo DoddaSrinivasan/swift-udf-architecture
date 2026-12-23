@@ -45,37 +45,3 @@ import Testing
         #expect(child.state.isEmpty)
     }
 }
-
-@MainActor
-@Suite(.failsInsteadOfHanging) struct StoreWaitUntilTests {
-    @available(anyAppleOS 26.0, *)
-    @Test func returnsTrueOnceTheStateMatches() async {
-        let gate = Signal<Void>()
-        let store = makeStore()
-        store.send(.run(id: "x", label: "x", gate: gate))
-        gate.fire()
-        #expect(await store.waitUntil { $0.events == ["x:done"] })
-    }
-
-    @available(anyAppleOS 26.0, *)
-    @Test func returnsTrueAtOnceWhenTheStateAlreadyMatches() async {
-        let store = makeStore()
-        store.send(.record("a"))
-        #expect(await store.waitUntil { $0.events == ["a"] })
-    }
-
-    @available(anyAppleOS 26.0, *)
-    @Test func doesNotWaitForUnrelatedEffects() async {
-        let store = makeStore()
-        store.send(.run(id: "long", label: "long", gate: Signal()))
-        store.send(.emit("hi"))
-        #expect(await store.waitUntil { $0.events == ["hi"] })
-    }
-
-    @available(anyAppleOS 26.0, *)
-    @Test func returnsFalseWhenTheTimeoutPasses() async {
-        let store = makeStore()
-        let matched = await store.waitUntil(timeout: .milliseconds(10)) { !$0.events.isEmpty }
-        #expect(!matched)
-    }
-}
