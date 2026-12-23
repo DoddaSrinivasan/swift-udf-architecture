@@ -46,11 +46,8 @@ extension Effect {
         return nil
     }
     
-    public static func cancel<Id: EffectId>(
-        id: Id,
-        _ run: (@Sendable (_ send: Send<Action>) async -> Void)? = nil
-    ) -> Effect<Action> {
-        Effect(anyId: id, owner: .store, operation: run.map { .run($0) } ?? .cancel)
+    public static func cancel<Id: EffectId>(id: Id) -> Effect<Action> {
+        Effect(anyId: id, owner: .store, operation: .cancel)
     }
 
     public static func async<Id: EffectId>(

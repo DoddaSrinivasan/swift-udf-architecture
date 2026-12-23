@@ -34,7 +34,7 @@ Add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/DoddaSrinivasan/swift-udf-architecture.git", branch: "main")
+    .package(url: "https://github.com/DoddaSrinivasan/swift-udf-architecture.git", .upToNextMinor(from: "0.2.0"))
 ],
 targets: [
     .target(
@@ -127,7 +127,9 @@ For a smaller version that runs on SwiftUI and in the browser, see the
 
 `Store<State, Action>` holds a feature's state, runs its reducer, and owns its effects.
 
-- It is `@MainActor` and `@Observable`, so SwiftUI updates when state changes.
+- It is `@MainActor`. SwiftUI updates when `State` is an `@Observable` class: views read its
+  properties through the store, and SwiftUI tracks those reads. The store itself conforms to
+  `Observable` so it can be placed in the SwiftUI environment.
 - `send(_:)` is the only way in. It runs the reducer right away, on the main actor.
 - It starts the effect the reducer returns and keeps track of it.
 - When the store is deinitialized, it cancels the effects it owns.
@@ -144,7 +146,8 @@ A reducer changes state for an action and returns **at most one** effect, or `.n
 - It runs synchronously on the main actor. Keep it fast and deterministic.
 - It contains no async code, never creates a `Task`, and performs no side effects. It *describes*
   async work by returning an `Effect`.
-- The reducer receives `State` by value, so make `State` a class. Mutations to a struct would be lost.
+- `State` must be a class, because the reducer mutates it in place through its immutable `state`
+  parameter. With a struct, the first mutation does not compile.
 
 ### Effect
 
@@ -156,7 +159,7 @@ analytics) and send actions back to the store.
 | `.none` | No effect. |
 | `.async(id:owner:_:)` | Runs async work. Starting another effect with the same `id` cancels this one. |
 | `.async(owner:_:)` | Runs async work with a unique id, so it never replaces another effect. |
-| `.cancel(id:_:)` | Cancels the store-owned effect with that `id`, optionally running a replacement. |
+| `.cancel(id:)` | Cancels the store-owned effect with that `id`. To replace it, use `.async(id:)` with the same `id`. |
 | `.action(_:)` | Sends one action back to the store, asynchronously. |
 | `effect.map(_:)` | Converts an effect's actions, e.g. to embed a child feature's effect in its parent. |
 
@@ -355,10 +358,12 @@ state and on what the mocks received. Two waits make that deterministic. `waitUn
 @_spi(Testing) import UDFArchitecture
 ```
 
-- **`await store.settled()`** returns once no effect started through the store is still running.
+- **`try await store.settled()`** returns once no effect started through the store is still running.
   That includes effects started by the actions other effects send, cancelled effects that are still
   unwinding, and `.application` effects. After it returns nothing more can arrive, so it is also
-  how you assert that something did *not* happen. On a scoped store it waits on the root.
+  how you assert that something did *not* happen. On a scoped store it waits on the root. It throws
+  if effects are still running when its timeout passes: one second by default, or pass your own with
+  `settled(timeout:)`.
 - **`await store.waitUntil(timeout: .seconds(1)) { $0.results == ["x"] }`** returns `true` once
   state satisfies the condition, or `false` if it still doesn't when `timeout` passes or the calling
   task is cancelled. There is no timeout by default, so pass one in tests: a condition that never
@@ -367,7 +372,7 @@ state and on what the mocks received. Two waits make that deterministic. `waitUn
   OS 26 or later on Apple platforms.
 
 ```swift
-@Test func searchShowsResults() async {
+@Test func searchShowsResults() async throws {
     let api = MockSearchAPI()
     let store = Store(initialState: SearchState(), reducer: makeSearchReducer(api: api))
 
@@ -375,7 +380,7 @@ state and on what the mocks received. Two waits make that deterministic. `waitUn
     #expect(store.isLoading)        // the reducer ran; the mock has not answered yet
 
     api.respond(["x"])
-    await store.settled()
+    try await store.settled()
 
     #expect(store.results == ["x"])
     #expect(!store.isLoading)
@@ -384,8 +389,9 @@ state and on what the mocks received. Two waits make that deterministic. `waitUn
 
 Let the mock decide when an effect continues, as `api.respond` does above, instead of sleeping in
 the test. Keep real delays out of effects under test too: inject the delay with the other
-dependencies. An effect that never ends, such as a subscription, never settles, so cancel it before
-calling `settled()` or use `waitUntil`.
+dependencies. An effect that never ends, such as a subscription, never settles, so `settled()`
+fails the test after the timeout instead of hanging it. Cancel the effect before calling `settled()`,
+or use `waitUntil`.
 
 Under the WebAssembly test runner a sleeping task holds up every other task until it wakes, so a
 sleep anywhere in a test there delays all of them.
@@ -449,9 +455,11 @@ SKIP_DYNAMIC_LIBRARIES=1 swift test
 
 `skip export` and `skip checkup` set this up themselves.
 
-**WebAssembly:** this needs the matching SDK (`swift-6.4.0-RELEASE_wasm`). `WASM=1` drops the
-skipstone plugin. Without it, SwiftPM generates a `Bundle.module` accessor that links Foundation and
-about 40 MB of ICU data into the binary.
+**WebAssembly:** the SDK must match the toolchain's exact version. For the 6.4.0 pinned in
+`.swift-version`, that is `swift-6.4.0-RELEASE_wasm`.
+
+`WASM=1` drops the skipstone plugin. Without it, SwiftPM generates a `Bundle.module` accessor that
+links Foundation and about 40 MB of ICU data into the binary.
 
 ```sh
 WASM=1 swift build --swift-sdk swift-6.4.0-RELEASE_wasm --target UDFArchitecture

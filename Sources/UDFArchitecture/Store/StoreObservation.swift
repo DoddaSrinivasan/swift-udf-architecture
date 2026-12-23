@@ -29,7 +29,6 @@ extension Store where State: Observable {
     /// `onChange` fires when `selector(state)` changes — not for the initial value. Retain the
     /// returned token; dropping or `cancel()`ing it stops the stream. The callback is delivered via
     /// the concurrency executor, so one must be installed (e.g. `JavaScriptEventLoop.installGlobalExecutor()`).
-    @discardableResult
     public func observe<Value: Equatable & Sendable>(
         _ selector: @escaping @MainActor (State) -> Value,
         onChange: @escaping @MainActor (Value) -> Void

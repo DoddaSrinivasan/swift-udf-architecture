@@ -18,7 +18,6 @@ enum LogAction: Sendable {
     case run(id: String, label: String, gate: Signal<Void>? = nil, owner: EffectOwner = .store)
     case runUnique(label: String)
     case cancel(id: String)
-    case cancelAndReplace(id: String, label: String)
     case emit(String)
     case relay(String)
     case child(ChildAction)
@@ -62,8 +61,6 @@ func makeLogReducer(outcomes: EffectRecorder<String>) -> Reducer<Log, LogAction>
             return .async(worker(label, nil, outcomes))
         case let .cancel(id):
             return .cancel(id: id)
-        case let .cancelAndReplace(id, label):
-            return .cancel(id: id) { send in await send(.record(label)) }
         case let .emit(event):
             return .action(.record(event))
         case let .relay(event):

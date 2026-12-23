@@ -22,8 +22,8 @@ final class RootStore<State, Action> {
         runner.run(effect, send: makeSend())
     }
 
-    func settled() async {
-        await runner.settled()
+    func settled(timeout: Duration) async throws {
+        try await runner.settled(timeout: timeout)
     }
 
     private func makeSend() -> Send<Action> {

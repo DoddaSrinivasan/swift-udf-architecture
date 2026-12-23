@@ -3,31 +3,31 @@ import Testing
 
 @MainActor
 @Suite(.failsInsteadOfHanging) struct StoreEffectTests {
-    @Test func effectSendsActionsBackToTheStore() async {
+    @Test func effectSendsActionsBackToTheStore() async throws {
         let store = makeStore()
         store.send(.run(id: "x", label: "x"))
-        await store.settled()
+        try await store.settled()
         #expect(store.events == ["x:done"])
     }
 
-    @Test func actionEffectDeliversAfterTheCurrentSendReturns() async {
+    @Test func actionEffectDeliversAfterTheCurrentSendReturns() async throws {
         let store = makeStore()
         store.send(.emit("hi"))
         #expect(store.events.isEmpty)
-        await store.settled()
+        try await store.settled()
         #expect(store.events == ["hi"])
     }
 
-    @Test func mappedEffectDeliversParentActions() async {
+    @Test func mappedEffectDeliversParentActions() async throws {
         let store = makeStore()
         store.send(.child(.echo("hello")))
-        await store.settled()
+        try await store.settled()
         #expect(store.events == ["child:hello"])
     }
 
     // wasip1 is single-threaded, so everything runs on the main thread there.
     #if !os(WASI)
-    @Test func effectsRunOffTheMainActor() async {
+    @Test func effectsRunOffTheMainActor() async throws {
         #expect(isOnMainThread())
 
         let ranOnMainThread = EffectRecorder<Bool>()
@@ -39,7 +39,7 @@ import Testing
         )
         store.send(.record("start"))
 
-        await store.settled()
+        try await store.settled()
         #expect(ranOnMainThread.values == [false])
     }
     #endif
@@ -47,72 +47,62 @@ import Testing
 
 @MainActor
 @Suite(.failsInsteadOfHanging) struct EffectReplacementTests {
-    @Test func sameIdCancelsTheRunningEffect() async {
+    @Test func sameIdCancelsTheRunningEffect() async throws {
         let outcomes = EffectRecorder<String>()
         let store = makeStore(outcomes: outcomes)
         store.send(.run(id: "x", label: "first", gate: Signal()))
         store.send(.run(id: "x", label: "second"))
-        await store.settled()
+        try await store.settled()
         #expect(Set(outcomes.values) == ["first:cancelled", "second:done"])
         #expect(store.events == ["second:done"])
     }
 
-    @Test func differentIdsRunSideBySide() async {
+    @Test func differentIdsRunSideBySide() async throws {
         let store = makeStore()
         store.send(.run(id: "a", label: "a"))
         store.send(.run(id: "b", label: "b"))
-        await store.settled()
+        try await store.settled()
         #expect(Set(store.events) == ["a:done", "b:done"])
     }
 
-    @Test func effectsWithoutAnIdNeverReplaceEachOther() async {
+    @Test func effectsWithoutAnIdNeverReplaceEachOther() async throws {
         let store = makeStore()
         store.send(.runUnique(label: "a"))
         store.send(.runUnique(label: "b"))
-        await store.settled()
+        try await store.settled()
         #expect(Set(store.events) == ["a:done", "b:done"])
     }
 }
 
 @MainActor
 @Suite(.failsInsteadOfHanging) struct EffectCancellationTests {
-    @Test func cancelStopsTheRunningEffect() async {
+    @Test func cancelStopsTheRunningEffect() async throws {
         let outcomes = EffectRecorder<String>()
         let store = makeStore(outcomes: outcomes)
         store.send(.run(id: "x", label: "x", gate: Signal()))
         store.send(.cancel(id: "x"))
-        await store.settled()
+        try await store.settled()
         #expect(outcomes.values == ["x:cancelled"])
         #expect(store.events.isEmpty)
     }
 
-    @Test func cancelLeavesOtherIdsRunning() async {
+    @Test func cancelLeavesOtherIdsRunning() async throws {
         let gate = Signal<Void>()
         let store = makeStore()
         store.send(.run(id: "x", label: "x", gate: gate))
         store.send(.cancel(id: "other"))
         gate.fire()
-        await store.settled()
+        try await store.settled()
         #expect(store.events == ["x:done"])
     }
 
-    @Test func cancelCanRunAReplacement() async {
-        let outcomes = EffectRecorder<String>()
-        let store = makeStore(outcomes: outcomes)
-        store.send(.run(id: "x", label: "x", gate: Signal()))
-        store.send(.cancelAndReplace(id: "x", label: "replacement"))
-        await store.settled()
-        #expect(outcomes.values == ["x:cancelled"])
-        #expect(store.events == ["replacement"])
-    }
-
-    @Test func cancelDoesNotReachApplicationOwnedEffects() async {
+    @Test func cancelDoesNotReachApplicationOwnedEffects() async throws {
         let gate = Signal<Void>()
         let store = makeStore()
         store.send(.run(id: "x", label: "x", gate: gate, owner: .application))
         store.send(.cancel(id: "x"))
         gate.fire()
-        await store.settled()
+        try await store.settled()
         #expect(store.events == ["x:done"])
     }
 }
