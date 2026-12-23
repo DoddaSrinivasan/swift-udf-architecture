@@ -74,13 +74,17 @@ struct SearchAPI: Sendable {
     }
 }
 
+private enum SearchEffectId {
+    case search
+}
+
 let searchReducer = Reducer<SearchState, SearchAction> { state, action in
     switch action {
     case let .queryChanged(query):
         state.query = query
         state.isLoading = true
         // Same id: a new search cancels and replaces the previous one.
-        return .async(id: "search") { send in
+        return .async(id: SearchEffectId.search) { send in
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             let results = await SearchAPI().search(query)
@@ -158,6 +162,25 @@ analytics) and send actions back to the store.
 `id` is any `Hashable & Sendable` value. `owner` defaults to `.store`. Give each kind of work its
 own id, and never reuse one id for both a `.store` and an `.application` effect: they share one
 registry, so either can cancel the other.
+
+Declare ids as a `private enum` per feature instead of strings:
+
+```swift
+private enum FeedEffectId: Hashable {
+    case load
+    case refresh(Row.ID)
+}
+```
+
+Ids are compared across the whole root store, and `map` keeps them, so two features that both use
+`"load"` cancel each other. Values of different enum types never compare equal, so features with
+their own enum cannot collide by accident.
+
+The enum alone does not separate several instances of one feature under the same root, such as list
+rows. Give those ids an associated value that identifies the instance, like `refresh(Row.ID)` above.
+
+A `private` or `internal` enum is `Sendable` automatically when its associated values are. A `public`
+one needs the conformance written out.
 
 ### EffectOwner
 
@@ -249,8 +272,9 @@ TextField("Search", text: $draft)
 ```
 
 If you want the debounce under unit test, send every change instead (with `binding(_:send:)` or
-`onChange`) and debounce in the reducer: an `.async` effect with a fixed id replaces the previous
-one on every keystroke, as in the [quick start](#quick-start).
+`onChange`) and debounce in the reducer: an `.async` effect with a fixed id, such as
+`SearchEffectId.search`, replaces the previous one on every keystroke, as in the
+[quick start](#quick-start).
 
 For SwiftUI to re-render, `State` should be an `@Observable` class. `Store` does not *require*
 `State: Observable`, so the same code also transpiles for Android through Skip.
@@ -282,8 +306,9 @@ reducer in the browser and in SwiftUI.
 - **Cancellation is cooperative.** Long-running effects must check `Task.isCancelled` or call
   `Task.checkCancellation()`, and return promptly once cancelled. The work runs until it does, but a
   cancelled effect can no longer change state: its actions are dropped.
-- **Replacement by id.** Starting an effect cancels the running one with the same `id` first. This
-  gives you debounced search, restarting a request, and replacing a polling loop.
+- **Replacement by id.** Starting an effect cancels the running one with the same `id` first,
+  anywhere under the same root store. This gives you debounced search, restarting a request, and
+  replacing a polling loop. See [Effect](#effect) for how to declare ids that don't collide.
 
 Effects are tracked in `EffectTasks`, a lock-protected registry of `Task`s. It uses a lock instead
 of an actor, so registering a task never suspends. The lock is skipped on single-threaded WASI.
