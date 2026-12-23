@@ -280,6 +280,25 @@ If you want the debounce under unit test, send every change instead (with `bindi
 For SwiftUI to re-render, `State` should be an `@Observable` class. `Store` does not *require*
 `State: Observable`, so the same code also transpiles for Android through Skip.
 
+### Waiting for state
+
+Some SwiftUI APIs want to know when work is done. `waitUntil` waits for the state to say so:
+
+```swift
+.refreshable {
+    store.send(.refresh)
+    await store.waitUntil { !$0.isRefreshing }
+}
+```
+
+- Set the flag in the same action that starts the work. `send` runs the reducer synchronously, so
+  the wait never sees the state from before.
+- Always reset the flag, including when the effect fails or is cancelled. Otherwise the wait only
+  ends when the view goes away.
+- Cancelling the wait does not cancel the effect, which the store still owns. SwiftUI cancels a
+  `.refreshable` task when the view disappears.
+- It needs `State` to be `@Observable`, and OS 26 or later on Apple platforms.
+
 ## WebAssembly
 
 The library builds for WASI, where `Store` drives a browser UI. Without SwiftUI there is no render
@@ -329,8 +348,8 @@ store that might go away.
 ## Testing
 
 Test a feature through a real `Store`, with its dependencies mocked: send actions, then assert on
-state and on what the mocks received. Two waits make that deterministic. They are for tests only,
-and exist only in files that import the library like this:
+state and on what the mocks received. Two waits make that deterministic. `waitUntil` is ordinary API;
+`settled()` is for tests only, and exists only in files that import the library like this:
 
 ```swift
 @_spi(Testing) import UDFArchitecture
@@ -340,10 +359,12 @@ and exist only in files that import the library like this:
   That includes effects started by the actions other effects send, cancelled effects that are still
   unwinding, and `.application` effects. After it returns nothing more can arrive, so it is also
   how you assert that something did *not* happen. On a scoped store it waits on the root.
-- **`await store.waitUntil { $0.results == ["x"] }`** returns `true` once state satisfies the
-  condition, or `false` if it still doesn't after `timeout` (one second by default). A passing test
-  never waits on the clock. Use it when a long-lived effect keeps the store from settling. It needs
-  `State` to be `@Observable`, and OS 26 or later on Apple platforms.
+- **`await store.waitUntil(timeout: .seconds(1)) { $0.results == ["x"] }`** returns `true` once
+  state satisfies the condition, or `false` if it still doesn't when `timeout` passes or the calling
+  task is cancelled. There is no timeout by default, so pass one in tests: a condition that never
+  holds then fails the test instead of hanging it. A passing test never waits on the clock. Use it
+  when a long-lived effect keeps the store from settling. It needs `State` to be `@Observable`, and
+  OS 26 or later on Apple platforms.
 
 ```swift
 @Test func searchShowsResults() async {
