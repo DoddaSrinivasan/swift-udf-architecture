@@ -19,15 +19,15 @@ import Testing
 
     @Test func readersOfStoreStateAreNotifiedOfReducerChanges() {
         let store = makeStore()
-        let probe = Probe()
+        let changes = EffectRecorder<Bool>()
         withObservationTracking {
             _ = store.events
         } onChange: {
-            probe.finished = true
+            changes.record(true)
         }
 
         store.send(.record("a"))
 
-        #expect(probe.finished)
+        #expect(changes.values == [true])
     }
 }

@@ -1,33 +1,33 @@
 import Testing
-@testable import UDFArchitecture
+@_spi(Testing) @testable import UDFArchitecture
 
 @MainActor
-@Suite struct StoreEffectTests {
-    @Test func effectSendsActionsBackToTheStore() async throws {
+@Suite(.failsInsteadOfHanging) struct StoreEffectTests {
+    @Test func effectSendsActionsBackToTheStore() async {
         let store = makeStore()
-        store.send(.run(id: "x", label: "x", sleep: .milliseconds(10)))
-        try await waitUntil { !store.events.isEmpty }
+        store.send(.run(id: "x", label: "x"))
+        await store.settled()
         #expect(store.events == ["x:done"])
     }
 
-    @Test func actionEffectDeliversAfterTheCurrentSendReturns() async throws {
+    @Test func actionEffectDeliversAfterTheCurrentSendReturns() async {
         let store = makeStore()
         store.send(.emit("hi"))
         #expect(store.events.isEmpty)
-        try await waitUntil { !store.events.isEmpty }
+        await store.settled()
         #expect(store.events == ["hi"])
     }
 
-    @Test func mappedEffectDeliversParentActions() async throws {
+    @Test func mappedEffectDeliversParentActions() async {
         let store = makeStore()
         store.send(.child(.echo("hello")))
-        try await waitUntil { !store.events.isEmpty }
+        await store.settled()
         #expect(store.events == ["child:hello"])
     }
 
     // wasip1 is single-threaded, so everything runs on the main thread there.
     #if !os(WASI)
-    @Test func effectsRunOffTheMainActor() async throws {
+    @Test func effectsRunOffTheMainActor() async {
         #expect(isOnMainThread())
 
         let ranOnMainThread = EffectRecorder<Bool>()
@@ -39,143 +39,151 @@ import Testing
         )
         store.send(.record("start"))
 
-        try await waitUntil { !ranOnMainThread.values.isEmpty }
+        await store.settled()
         #expect(ranOnMainThread.values == [false])
     }
     #endif
 }
 
 @MainActor
-@Suite struct EffectReplacementTests {
-    @Test func sameIdCancelsTheRunningEffect() async throws {
+@Suite(.failsInsteadOfHanging) struct EffectReplacementTests {
+    @Test func sameIdCancelsTheRunningEffect() async {
         let outcomes = EffectRecorder<String>()
         let store = makeStore(outcomes: outcomes)
-        store.send(.run(id: "x", label: "first", sleep: .seconds(10)))
-        store.send(.run(id: "x", label: "second", sleep: .milliseconds(10)))
-        try await waitUntil { outcomes.values.count == 2 }
+        store.send(.run(id: "x", label: "first", gate: Signal()))
+        store.send(.run(id: "x", label: "second"))
+        await store.settled()
         #expect(Set(outcomes.values) == ["first:cancelled", "second:done"])
         #expect(store.events == ["second:done"])
     }
 
-    @Test func differentIdsRunSideBySide() async throws {
+    @Test func differentIdsRunSideBySide() async {
         let store = makeStore()
-        store.send(.run(id: "a", label: "a", sleep: .milliseconds(10)))
-        store.send(.run(id: "b", label: "b", sleep: .milliseconds(10)))
-        try await waitUntil { store.events.count == 2 }
+        store.send(.run(id: "a", label: "a"))
+        store.send(.run(id: "b", label: "b"))
+        await store.settled()
         #expect(Set(store.events) == ["a:done", "b:done"])
     }
 
-    @Test func effectsWithoutAnIdNeverReplaceEachOther() async throws {
+    @Test func effectsWithoutAnIdNeverReplaceEachOther() async {
         let store = makeStore()
         store.send(.runUnique(label: "a"))
         store.send(.runUnique(label: "b"))
-        try await waitUntil { store.events.count == 2 }
+        await store.settled()
         #expect(Set(store.events) == ["a:done", "b:done"])
     }
 }
 
 @MainActor
-@Suite struct EffectCancellationTests {
-    @Test func cancelStopsTheRunningEffect() async throws {
+@Suite(.failsInsteadOfHanging) struct EffectCancellationTests {
+    @Test func cancelStopsTheRunningEffect() async {
         let outcomes = EffectRecorder<String>()
         let store = makeStore(outcomes: outcomes)
-        store.send(.run(id: "x", label: "x", sleep: .seconds(10)))
+        store.send(.run(id: "x", label: "x", gate: Signal()))
         store.send(.cancel(id: "x"))
-        try await waitUntil { !outcomes.values.isEmpty }
+        await store.settled()
         #expect(outcomes.values == ["x:cancelled"])
         #expect(store.events.isEmpty)
     }
 
-    @Test func cancelLeavesOtherIdsRunning() async throws {
+    @Test func cancelLeavesOtherIdsRunning() async {
+        let gate = Signal<Void>()
         let store = makeStore()
-        store.send(.run(id: "x", label: "x", sleep: .milliseconds(50)))
+        store.send(.run(id: "x", label: "x", gate: gate))
         store.send(.cancel(id: "other"))
-        try await waitUntil { !store.events.isEmpty }
+        gate.fire()
+        await store.settled()
         #expect(store.events == ["x:done"])
     }
 
-    @Test func cancelCanRunAReplacement() async throws {
+    @Test func cancelCanRunAReplacement() async {
         let outcomes = EffectRecorder<String>()
         let store = makeStore(outcomes: outcomes)
-        store.send(.run(id: "x", label: "x", sleep: .seconds(10)))
+        store.send(.run(id: "x", label: "x", gate: Signal()))
         store.send(.cancelAndReplace(id: "x", label: "replacement"))
-        try await waitUntil { !outcomes.values.isEmpty && !store.events.isEmpty }
+        await store.settled()
         #expect(outcomes.values == ["x:cancelled"])
         #expect(store.events == ["replacement"])
     }
 
-    @Test func cancelDoesNotReachApplicationOwnedEffects() async throws {
+    @Test func cancelDoesNotReachApplicationOwnedEffects() async {
+        let gate = Signal<Void>()
         let store = makeStore()
-        store.send(.run(id: "x", label: "x", sleep: .milliseconds(50), owner: .application))
+        store.send(.run(id: "x", label: "x", gate: gate, owner: .application))
         store.send(.cancel(id: "x"))
-        try await waitUntil { !store.events.isEmpty }
+        gate.fire()
+        await store.settled()
         #expect(store.events == ["x:done"])
     }
 }
 
+// The store is released in these tests, so there is nothing to call `settled()` on: each effect
+// reports through a signal instead.
 @MainActor
-@Suite struct EffectOwnershipTests {
-    // These effects never send: an application-owned one is not cancelled with its store, so sending
-    // after the store is freed trips an assertionFailure.
+@Suite(.failsInsteadOfHanging) struct EffectOwnershipTests {
     // A nil owner uses the default.
-    private func storeRunningEffect(
+    private func storeRunning(
         owner: EffectOwner?,
-        sleep: Duration,
-        probe: Probe
+        _ work: @escaping @Sendable (Send<LogAction>) async -> Void
     ) -> Store<Log, LogAction> {
         let store = Store<Log, LogAction>(
             initialState: Log(),
-            reducer: Reducer { _, _ in
-                let work: @Sendable (Send<LogAction>) async -> Void = { _ in
-                    try? await Task.sleep(for: sleep)
-                    probe.wasCancelled = Task.isCancelled
-                    probe.finished = true
-                }
+            reducer: Reducer { _, action in
+                guard case .emit = action else { return .none }
                 guard let owner else { return .async(id: "work", work) }
                 return .async(id: "work", owner: owner, work)
             }
         )
-        store.send(.record("start"))
+        store.send(.emit("start"))
         return store
     }
 
-    @Test func releasingTheStoreCancelsEffectsWithTheDefaultOwner() async throws {
-        let probe = Probe()
+    @Test func releasingTheStoreCancelsEffectsWithTheDefaultOwner() async {
+        let gate = Signal<Void>()
+        let wasCancelled = Signal<Bool>()
         weak var released: Store<Log, LogAction>?
         do {
-            let store = storeRunningEffect(owner: nil, sleep: .seconds(10), probe: probe)
+            let store = storeRunning(owner: nil) { _ in
+                _ = await gate.wait()
+                wasCancelled.fire(Task.isCancelled)
+            }
             released = store
-            try await Task.sleep(for: .milliseconds(20))
         }
-        try await waitUntil { probe.finished }
         #expect(released == nil)
-        #expect(probe.wasCancelled)
+        #expect(await wasCancelled.wait() == true)
     }
 
-    @Test func storeOwnedEffectsCanSendAfterTheStoreIsReleased() async throws {
-        let outcomes = EffectRecorder<String>()
+    @Test func storeOwnedEffectsCanSendAfterTheStoreIsReleased() async {
+        let gate = Signal<Void>()
+        let wasCancelled = Signal<Bool>()
         weak var released: Store<Log, LogAction>?
         do {
-            let store = makeStore(outcomes: outcomes)
+            let store = storeRunning(owner: nil) { send in
+                _ = await gate.wait()
+                await send(.record("late"))
+                wasCancelled.fire(Task.isCancelled)
+            }
             released = store
-            store.send(.run(id: "x", label: "x", sleep: .seconds(10)))
         }
         #expect(released == nil)
-        try await waitUntil { !outcomes.values.isEmpty }
-        #expect(outcomes.values == ["x:cancelled"])
+        #expect(await wasCancelled.wait() == true)
     }
 
-    @Test func applicationOwnedEffectsOutliveTheStore() async throws {
-        let probe = Probe()
+    // This effect never sends: it is not cancelled with its store, so a send after the store is
+    // freed trips an assertionFailure.
+    @Test func applicationOwnedEffectsOutliveTheStore() async {
+        let gate = Signal<Void>()
+        let wasCancelled = Signal<Bool>()
         weak var released: Store<Log, LogAction>?
         do {
-            let store = storeRunningEffect(owner: .application, sleep: .milliseconds(50), probe: probe)
+            let store = storeRunning(owner: .application) { _ in
+                _ = await gate.wait()
+                wasCancelled.fire(Task.isCancelled)
+            }
             released = store
-            try await Task.sleep(for: .milliseconds(10))
         }
-        try await waitUntil { probe.finished }
         #expect(released == nil)
-        #expect(probe.finished)
-        #expect(!probe.wasCancelled)
+        gate.fire()
+        #expect(await wasCancelled.wait() == false)
     }
 }

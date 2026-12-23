@@ -9,6 +9,7 @@ final class ScopedStore<
     private let sendToParent: (ParentAction) -> Void
     private let fromChildAction: (Action) -> ParentAction
     private let fallbackState: State
+    private let settleParent: () async -> Void
 
     init<ParentStore: StoreType>(
         parent: ParentStore,
@@ -32,6 +33,9 @@ final class ScopedStore<
             }
             parent.send(action)
         }
+        self.settleParent = { [weak parent] in
+            await parent?.settled()
+        }
     }
 
     var state: State {
@@ -40,6 +44,10 @@ final class ScopedStore<
     
     func send(_ action: Action) {
         sendToParent(fromChildAction(action))
+    }
+
+    func settled() async {
+        await settleParent()
     }
 }
 

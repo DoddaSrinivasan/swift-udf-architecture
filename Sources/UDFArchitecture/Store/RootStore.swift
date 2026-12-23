@@ -22,6 +22,10 @@ final class RootStore<State, Action> {
         runner.run(effect, send: makeSend())
     }
 
+    func settled() async {
+        await runner.settled()
+    }
+
     private func makeSend() -> Send<Action> {
         Send { [weak self] action in
             guard let self else {

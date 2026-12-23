@@ -23,6 +23,7 @@ The same `State` / `Action` / `Reducer` runs on:
 - [SwiftUI](#swiftui)
 - [WebAssembly](#webassembly)
 - [Concurrency and cancellation](#concurrency-and-cancellation)
+- [Testing](#testing)
 - [Design](#design)
 - [Building from source](#building-from-source)
 - [License](#license)
@@ -324,6 +325,49 @@ Prefer explicit channels to implicit ones:
 
 Long-lived work belongs in actors, services, or application-scoped managers. It does not belong in a
 store that might go away.
+
+## Testing
+
+Test a feature through a real `Store`, with its dependencies mocked: send actions, then assert on
+state and on what the mocks received. Two waits make that deterministic. They are for tests only,
+and exist only in files that import the library like this:
+
+```swift
+@_spi(Testing) import UDFArchitecture
+```
+
+- **`await store.settled()`** returns once no effect started through the store is still running.
+  That includes effects started by the actions other effects send, cancelled effects that are still
+  unwinding, and `.application` effects. After it returns nothing more can arrive, so it is also
+  how you assert that something did *not* happen. On a scoped store it waits on the root.
+- **`await store.waitUntil { $0.results == ["x"] }`** returns `true` once state satisfies the
+  condition, or `false` if it still doesn't after `timeout` (one second by default). A passing test
+  never waits on the clock. Use it when a long-lived effect keeps the store from settling. It needs
+  `State` to be `@Observable`, and OS 26 or later on Apple platforms.
+
+```swift
+@Test func searchShowsResults() async {
+    let api = MockSearchAPI()
+    let store = Store(initialState: SearchState(), reducer: makeSearchReducer(api: api))
+
+    store.send(.queryChanged("a"))
+    #expect(store.isLoading)        // the reducer ran; the mock has not answered yet
+
+    api.respond(["x"])
+    await store.settled()
+
+    #expect(store.results == ["x"])
+    #expect(!store.isLoading)
+}
+```
+
+Let the mock decide when an effect continues, as `api.respond` does above, instead of sleeping in
+the test. Keep real delays out of effects under test too: inject the delay with the other
+dependencies. An effect that never ends, such as a subscription, never settles, so cancel it before
+calling `settled()` or use `waitUntil`.
+
+Under the WebAssembly test runner a sleeping task holds up every other task until it wakes, so a
+sleep anywhere in a test there delays all of them.
 
 ## Design
 

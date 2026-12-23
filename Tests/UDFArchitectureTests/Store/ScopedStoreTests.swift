@@ -1,5 +1,5 @@
 import Testing
-@testable import UDFArchitecture
+@_spi(Testing) @testable import UDFArchitecture
 
 @MainActor
 @Suite struct ScopedStoreTests {
@@ -23,13 +23,13 @@ import Testing
         #expect(child.state == ["child:hi"])
     }
 
-    @Test func childEffectsRunOnTheParentStore() async throws {
+    @Test func childEffectsRunOnTheParentStore() async {
         let store = makeStore()
         let child = makeChildStore(of: store)
 
         child.send(.echo("later"))
 
-        try await waitUntil { !store.events.isEmpty }
+        await store.settled()
         #expect(store.events == ["child:later"])
     }
 
