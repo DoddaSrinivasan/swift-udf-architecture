@@ -23,13 +23,13 @@ import Testing
         #expect(child.state == ["child:hi"])
     }
 
-    @Test func childEffectsRunOnTheParentStore() async {
+    @Test func childEffectsRunOnTheParentStore() async throws {
         let store = makeStore()
         let child = makeChildStore(of: store)
 
         child.send(.echo("later"))
 
-        await store.settled()
+        try await store.settled()
         #expect(store.events == ["child:later"])
     }
 

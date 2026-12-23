@@ -196,7 +196,7 @@ Not part of this plan. Listed so nothing from the review is lost.
 
 - **Awaiting effects outside tests.** Done, through the public, state-driven `waitUntil`.
 - **Testing waits, leftovers.**
-  - `settled()` has no timeout. A lost signal hangs the test; this repo's suites rely on a
+  - `settled()` now times out and throws. Only waits on the test fixtures' signals still rely on the
     one-minute Swift Testing time limit, which is off on WebAssembly because its timer stalls the run.
   - Two WebAssembly `observe` tests still wait a fixed 50 ms to assert that no further update
     arrived. Those callbacks are not effects, so `settled()` does not cover them.
@@ -208,14 +208,10 @@ Not part of this plan. Listed so nothing from the review is lost.
 - **Warn on string effect ids.** Either a lint rule consumers can adopt, or a debug runtime
   warning. Undecided. The runtime warning needs a warning channel that works on every platform.
 - **Optional and collection child state.** `scope(state: { $0.items[i] })` traps on a stale index.
-- **Docs versus code.**
-  - A struct `State` fails to compile at its first mutation; the README says the mutation is "lost".
-  - `Store`'s `@Observable` tracks nothing; the README credits it for SwiftUI updates.
-  - `observe` is `@discardableResult`, yet discarding the result cancels the observation.
-  - The README says Swift 6.4.0; CI uses 6.4.4 on Linux, Android and wasm.
-  - The install snippet tracks `branch: "main"` although tag `0.1.0` exists.
-- **Small cleanups.** The internal `StoreType.scope` has no caller, two `assertionFailure` lines
-  are commented out in `ScopedStore.swift`, and `.cancel(id:) { … }` duplicates `.async(id:) { … }`.
+- **Docs versus code.** Done. CI now uses the 6.4.0 pinned in `.swift-version`.
+- **Small cleanups.** Done. `.cancel(id:)` no longer takes a replacement closure, which is a breaking
+  change; use `.async(id:)` to replace a running effect.
+- **Tag `0.2.0`.** Create it when this branch merges: the README's install snippet already points at it.
 
 Decided against:
 

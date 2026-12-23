@@ -2,7 +2,8 @@
 final class EffectRunner<Action> {
     private let tasks = EffectTasks()
     private var runningCount = 0
-    private var idleWaiters: [CheckedContinuation<Void, Never>] = []
+    private var idleWaiters: [Int: CheckedContinuation<Void, Never>] = [:]
+    private var nextWaiterId = 0
 
     func run(_ effect: Effect<Action>, send: Send<Action>) {
         tasks.cancel(id: effect.id)
@@ -36,11 +37,45 @@ final class EffectRunner<Action> {
         }
     }
 
-    func settled() async {
+    func settled(timeout: Duration) async throws {
+        let deadline = ContinuousClock.now + timeout
         // A loop, because an effect can start between a waiter being resumed and it running again.
         while runningCount > 0 {
-            await withCheckedContinuation { idleWaiters.append($0) }
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else {
+                throw SettleTimeout(runningCount: runningCount, timeout: timeout)
+            }
+            await waitForIdle(until: deadline)
         }
+    }
+
+    private func waitForIdle(until deadline: ContinuousClock.Instant) async {
+        #if os(WASI)
+        // A sleeping task stalls WASI's single-threaded executor until it wakes, so a timeout timer
+        // would hold up the very effects being waited for. Yield between checks instead.
+        await Task.yield()
+        #else
+        let id = nextWaiterId
+        nextWaiterId += 1
+
+        // The timer and the cancellation handler resume the waiter from the main actor, so neither can
+        // run before it is stored.
+        let timer = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            resumeWaiter(id)
+        }
+        defer { timer.cancel() }
+
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { idleWaiters[id] = $0 }
+        } onCancel: {
+            Task { @MainActor in resumeWaiter(id) }
+        }
+        #endif
+    }
+
+    private func resumeWaiter(_ id: Int) {
+        idleWaiters.removeValue(forKey: id)?.resume()
     }
 
     private func effectFinished() {
@@ -49,7 +84,7 @@ final class EffectRunner<Action> {
             return
         }
         let waiters = idleWaiters
-        idleWaiters = []
-        waiters.forEach { $0.resume() }
+        idleWaiters = [:]
+        waiters.values.forEach { $0.resume() }
     }
 }
