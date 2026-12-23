@@ -89,6 +89,13 @@ func waitUntil(timeout: Duration = .seconds(30), _ condition: () -> Bool) async 
     }
 }
 
+#if !os(WASI)
+/// Synchronous because `Thread.isMainThread` can't be called from an async context.
+nonisolated func isOnMainThread() -> Bool {
+    Thread.isMainThread
+}
+#endif
+
 final class EffectRecorder<Value: Sendable>: Sendable {
     private let box = LockedBox<[Value]>([])
 
