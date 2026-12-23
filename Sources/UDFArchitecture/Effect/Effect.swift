@@ -8,26 +8,36 @@ public typealias EffectId = Hashable & Sendable
 public struct Effect<Action>: Sendable {
     public let id: any EffectId
     public let owner: EffectOwner
-    public let run: @Sendable (_ send: Send<Action>) async -> Void
+    let operation: Operation
+
+    public var run: @Sendable (_ send: Send<Action>) async -> Void {
+        switch operation {
+        case let .run(work): work
+        case .cancel: { _ in }
+        }
+    }
     
     public init<Id: EffectId>(
         id: Id,
         owner: EffectOwner,
         run: @Sendable @escaping (_: Send<Action>) async -> Void
     ) {
-        self.id = id
-        self.owner = owner
-        self.run = run
+        self.init(anyId: id, owner: owner, operation: .run(run))
     }
     
     init(
         anyId: any EffectId,
         owner: EffectOwner,
-        run: @Sendable @escaping (_: Send<Action>) async -> Void
+        operation: Operation
     ) {
         self.id = anyId
         self.owner = owner
-        self.run = run
+        self.operation = operation
+    }
+
+    enum Operation: Sendable {
+        case run(@Sendable (_ send: Send<Action>) async -> Void)
+        case cancel
     }
 }
 
@@ -40,7 +50,7 @@ extension Effect {
         id: Id,
         _ run: (@Sendable (_ send: Send<Action>) async -> Void)? = nil
     ) -> Effect<Action> {
-        Effect(id: id, owner: .store, run: run ?? { _ in })
+        Effect(anyId: id, owner: .store, operation: run.map { .run($0) } ?? .cancel)
     }
 
     public static func async<Id: EffectId>(
@@ -65,12 +75,10 @@ extension Effect {
     public func map<NewAction>(
         _ transform: @escaping @Sendable (Action) -> NewAction
     ) -> Effect<NewAction> {
-        Effect<NewAction>(
-            anyId: id,
-            owner: owner,
-            run: { send in
-                await run(send.contramap(transform))
-            }
-        )
+        let newOperation: Effect<NewAction>.Operation = switch operation {
+        case let .run(work): .run { send in await work(send.contramap(transform)) }
+        case .cancel: .cancel
+        }
+        return Effect<NewAction>(anyId: id, owner: owner, operation: newOperation)
     }
 }

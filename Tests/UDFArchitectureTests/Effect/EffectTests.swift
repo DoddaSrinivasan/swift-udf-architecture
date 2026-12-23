@@ -12,6 +12,18 @@ import Testing
         #expect(mapped.owner == owner)
     }
 
+    @Test func mappedCancelIsStillACancel() {
+        let effect = Effect<ChildAction>.cancel(id: "child")
+
+        let mapped = effect.map { LogAction.child($0) }
+
+        #expect(AnyHashable(mapped.id) == AnyHashable("child"))
+        guard case .cancel = mapped.operation else {
+            Issue.record("Expected a cancel, got \(mapped.operation)")
+            return
+        }
+    }
+
     @Test func effectsWithoutAnIdGetDistinctIds() {
         let first = Effect<LogAction>.async { _ in }
         let second = Effect<LogAction>.async { _ in }
