@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Testing
 @testable import UDFArchitecture
 
 @Observable
@@ -14,23 +15,25 @@ enum ChildAction: Sendable {
 
 enum LogAction: Sendable {
     case record(String)
-    case run(id: String, label: String, sleep: Duration, owner: EffectOwner = .store)
+    case run(id: String, label: String, gate: Signal<Void>? = nil, owner: EffectOwner = .store)
     case runUnique(label: String)
     case cancel(id: String)
     case cancelAndReplace(id: String, label: String)
     case emit(String)
+    case relay(String)
     case child(ChildAction)
 }
 
 /// An effect body that records whether it ran to completion or was cancelled.
 /// It records after sending, so once a test sees the outcome the send was already delivered or dropped.
-func sleeper(
+/// With a gate it stays in flight until the test fires the gate or the effect is cancelled.
+func worker(
     _ label: String,
-    _ sleep: Duration,
+    _ gate: Signal<Void>?,
     _ outcomes: EffectRecorder<String>
 ) -> @Sendable (Send<LogAction>) async -> Void {
     { send in
-        try? await Task.sleep(for: sleep)
+        _ = await gate?.wait()
         let outcome = "\(label):\(Task.isCancelled ? "cancelled" : "done")"
         await send(.record(outcome))
         outcomes.record(outcome)
@@ -53,16 +56,18 @@ func makeLogReducer(outcomes: EffectRecorder<String>) -> Reducer<Log, LogAction>
         case let .record(event):
             log.events.append(event)
             return .none
-        case let .run(id, label, sleep, owner):
-            return .async(id: id, owner: owner, sleeper(label, sleep, outcomes))
+        case let .run(id, label, gate, owner):
+            return .async(id: id, owner: owner, worker(label, gate, outcomes))
         case let .runUnique(label):
-            return .async(sleeper(label, .milliseconds(10), outcomes))
+            return .async(worker(label, nil, outcomes))
         case let .cancel(id):
             return .cancel(id: id)
         case let .cancelAndReplace(id, label):
             return .cancel(id: id) { send in await send(.record(label)) }
         case let .emit(event):
             return .action(.record(event))
+        case let .relay(event):
+            return .action(.emit(event))
         case let .child(childAction):
             return childReducer.reduce(log, childAction)?.map { LogAction.child($0) }
         }
@@ -79,15 +84,50 @@ func makeChildStore(of store: Store<Log, LogAction>) -> Store<[String], ChildAct
     store.scope(state: { $0.events }, action: { .child($0) })
 }
 
-/// Polls on the main actor so effect deliveries can land between checks.
-/// The timeout is generous because cold CI simulators run each test for seconds.
-@MainActor
-func waitUntil(timeout: Duration = .seconds(30), _ condition: () -> Bool) async throws {
-    let deadline = ContinuousClock.now + timeout
-    while !condition() && ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(5))
+/// A one-shot hand-off between a test and an effect, so neither side sleeps or polls.
+struct Signal<Value: Sendable>: Sendable {
+    private let stream: AsyncStream<Value>
+    private let continuation: AsyncStream<Value>.Continuation
+
+    init() {
+        (stream, continuation) = AsyncStream.makeStream()
+    }
+
+    func fire(_ value: Value) {
+        continuation.yield(value)
+        continuation.finish()
+    }
+
+    /// `nil` when the waiting task is cancelled before the signal fires.
+    func wait() async -> Value? {
+        await stream.first { _ in true }
     }
 }
+
+extension Signal where Value == Void {
+    func fire() {
+        fire(())
+    }
+}
+
+#if os(WASI)
+/// A pending sleep stalls WASI's single-threaded executor, so a time limit there would hold every
+/// test until it expires.
+struct NoTimeLimit: TestTrait, SuiteTrait {}
+
+extension Trait where Self == NoTimeLimit {
+    static var failsInsteadOfHanging: Self {
+        NoTimeLimit()
+    }
+}
+#else
+extension Trait where Self == TimeLimitTrait {
+    /// These suites await signals instead of polling, so a lost signal would hang the run, not fail it.
+    static var failsInsteadOfHanging: Self {
+        .timeLimit(.minutes(1))
+    }
+}
+#endif
 
 #if !os(WASI)
 /// Synchronous because `Thread.isMainThread` can't be called from an async context.
@@ -106,10 +146,4 @@ final class EffectRecorder<Value: Sendable>: Sendable {
     func record(_ value: Value) {
         box.withValue { $0.append(value) }
     }
-}
-
-/// Written from effects running off the main actor; tests read it only after the write completes.
-final class Probe: @unchecked Sendable {
-    var finished = false
-    var wasCancelled = false
 }

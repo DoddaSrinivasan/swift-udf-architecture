@@ -39,8 +39,9 @@ private final class Recorder<Value> {
         let recorder = Recorder<Int>()
         let send = Send<Int> { recorder.values.append($0) }
 
+        let gate = Signal<Void>()
         let task = Task.detached {
-            try? await Task.sleep(for: .seconds(10))
+            _ = await gate.wait()
             await send(1)
         }
         task.cancel()

@@ -3,7 +3,8 @@
 Follow-up to the architecture review of `main` at `018e4ab`. Four items, **one commit each**, in the
 order below. Everything else from the review is in the [Backlog](#backlog) and is out of scope.
 
-**Status:** all four items are implemented on `srini/effect-hardening`.
+**Status:** all four items are implemented on `srini/effect-hardening`, followed by one backlog
+item.
 
 | Item | Commit |
 | --- | --- |
@@ -11,9 +12,11 @@ order below. Everything else from the review is in the [Backlog](#backlog) and i
 | 2. Test that effects run off the main actor | `bd40714` |
 | 3. Split `RootStore.run` by responsibility | `59d6507` |
 | 4. Document the effect-id convention | `8052269` |
+| Backlog: tests poll real time | "Add deterministic test waits and stop polling in tests" |
 
-The suite passes on macOS (32 tests) and WebAssembly (31 tests). iOS, Linux and Android have not
-been run. The item descriptions below are kept as the record of what was agreed.
+The suite passes on macOS (41 tests) and WebAssembly (40 tests). The library compiles for Android.
+Tests have not been run on iOS, Linux or Android. The item descriptions below are kept as the
+record of what was agreed.
 
 ## Ground rules
 
@@ -191,14 +194,17 @@ Test fixtures keep their string ids.
 
 Not part of this plan. Listed so nothing from the review is lost.
 
-- **Awaitable handle from `send`.** An opaque, discardable handle with `finish()`, for
-  `.refreshable`, completion-handler APIs and tests. No `Task` in the public API. The design is not
-  settled: how the handle travels through scoped stores, what `finish()` waits for, and whether a
-  store-level "wait until effects have settled" is a better fit are to be worked out first.
-- **Tests poll real time.** `waitUntil` polls every 5 ms, negative checks rely on fixed sleeps, and
-  `Probe` is read on the main actor while effects write it off-main. Expected to be solved largely
-  by the item above. On WebAssembly the suite takes about 10 seconds against 0.06 on macOS, most
-  likely because a cancelled sleep does not wake early there.
+- **Awaiting effects outside tests.** `.refreshable` and completion-handler APIs still have no way
+  to wait for an effect. A handle returned from `send` is ruled out (see "Decided against"). Any
+  design has to leave the choice of what to wait for with the caller.
+- **Testing waits, leftovers.**
+  - `settled()` has no timeout. A lost signal hangs the test; this repo's suites rely on a
+    one-minute Swift Testing time limit, which is off on WebAssembly because its timer stalls the run.
+  - Two WebAssembly `observe` tests still wait a fixed 50 ms to assert that no further update
+    arrived. Those callbacks are not effects, so `settled()` does not cover them.
+  - `waitUntil` needs OS 26 on Apple platforms (`Observations`). On WebAssembly it yields between
+    checks instead; that path is unverified for tests hosted in a browser.
+  - Run the suite on iOS, Linux and Android. CI does this once a PR is open.
 - **Deinit cancels but does not join.** Needs more thought on impact. Candidate: an explicit
   `await store.shutdown()` for teardown and flows such as logout-then-wipe.
 - **Warn on string effect ids.** Either a lint rule consumers can adopt, or a debug runtime
@@ -213,5 +219,11 @@ Not part of this plan. Listed so nothing from the review is lost.
 - **Small cleanups.** The internal `StoreType.scope` has no caller, two `assertionFailure` lines
   are commented out in `ScopedStore.swift`, and `.cancel(id:) { … }` duplicates `.async(id:) { … }`.
 
-Decided against: a public `Send` initialiser for running effects in isolation. Features are tested
-through a `Store` with mocked dependencies.
+Decided against:
+
+- **A public `Send` initialiser** for running effects in isolation. Features are tested through a
+  `Store` with mocked dependencies.
+- **A handle returned from `send`.** It would make the architecture choose between waiting for one
+  effect and waiting for the whole chain.
+- **Waiting by effect id in tests.** It couples tests to ids, which are an implementation detail of
+  the reducer. `waitUntil` on state covers the same need.

@@ -7,4 +7,5 @@ protocol StoreType<State, Action>: AnyObject {
 
     var state: State { get }
     func send(_ action: Action)
+    func settled() async
 }
