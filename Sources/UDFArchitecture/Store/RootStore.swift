@@ -30,8 +30,9 @@ final class RootStore<State, Action> {
                     """
                     ⚠️ Action \(action) sent after Store was deallocated.
 
-                    This usually means an Effect is still running and did not
-                    check for cancellation (Task.isCancelled / Task.checkCancellation()).
+                    Either a Send was used outside its Effect's task (for example from a
+                    Task {} started inside the Effect), or an .application Effect sent
+                    after its Store was released.
                     """
                 )
                 return

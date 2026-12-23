@@ -23,10 +23,17 @@ enum LogAction: Sendable {
 }
 
 /// An effect body that records whether it ran to completion or was cancelled.
-func sleeper(_ label: String, _ sleep: Duration) -> @Sendable (Send<LogAction>) async -> Void {
+/// It records after sending, so once a test sees the outcome the send was already delivered or dropped.
+func sleeper(
+    _ label: String,
+    _ sleep: Duration,
+    _ outcomes: EffectRecorder<String>
+) -> @Sendable (Send<LogAction>) async -> Void {
     { send in
         try? await Task.sleep(for: sleep)
-        await send(.record("\(label):\(Task.isCancelled ? "cancelled" : "done")"))
+        let outcome = "\(label):\(Task.isCancelled ? "cancelled" : "done")"
+        await send(.record(outcome))
+        outcomes.record(outcome)
     }
 }
 
@@ -40,29 +47,31 @@ let childReducer = Reducer<Log, ChildAction> { log, action in
     }
 }
 
-let logReducer = Reducer<Log, LogAction> { log, action in
-    switch action {
-    case let .record(event):
-        log.events.append(event)
-        return .none
-    case let .run(id, label, sleep, owner):
-        return .async(id: id, owner: owner, sleeper(label, sleep))
-    case let .runUnique(label):
-        return .async(sleeper(label, .milliseconds(10)))
-    case let .cancel(id):
-        return .cancel(id: id)
-    case let .cancelAndReplace(id, label):
-        return .cancel(id: id) { send in await send(.record(label)) }
-    case let .emit(event):
-        return .action(.record(event))
-    case let .child(childAction):
-        return childReducer.reduce(log, childAction)?.map { LogAction.child($0) }
+func makeLogReducer(outcomes: EffectRecorder<String>) -> Reducer<Log, LogAction> {
+    Reducer { log, action in
+        switch action {
+        case let .record(event):
+            log.events.append(event)
+            return .none
+        case let .run(id, label, sleep, owner):
+            return .async(id: id, owner: owner, sleeper(label, sleep, outcomes))
+        case let .runUnique(label):
+            return .async(sleeper(label, .milliseconds(10), outcomes))
+        case let .cancel(id):
+            return .cancel(id: id)
+        case let .cancelAndReplace(id, label):
+            return .cancel(id: id) { send in await send(.record(label)) }
+        case let .emit(event):
+            return .action(.record(event))
+        case let .child(childAction):
+            return childReducer.reduce(log, childAction)?.map { LogAction.child($0) }
+        }
     }
 }
 
 @MainActor
-func makeStore() -> Store<Log, LogAction> {
-    Store(initialState: Log(), reducer: logReducer)
+func makeStore(outcomes: EffectRecorder<String> = EffectRecorder()) -> Store<Log, LogAction> {
+    Store(initialState: Log(), reducer: makeLogReducer(outcomes: outcomes))
 }
 
 @MainActor
@@ -77,6 +86,18 @@ func waitUntil(timeout: Duration = .seconds(30), _ condition: () -> Bool) async 
     let deadline = ContinuousClock.now + timeout
     while !condition() && ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+final class EffectRecorder<Value: Sendable>: Sendable {
+    private let box = LockedBox<[Value]>([])
+
+    var values: [Value] {
+        box.withValue { $0 }
+    }
+
+    func record(_ value: Value) {
+        box.withValue { $0.append(value) }
     }
 }
 

@@ -3,10 +3,15 @@ public struct Send<Action>: Sendable {
     private let deliver: @MainActor @Sendable (Action) -> Void
 
     init(_ deliver: @escaping @MainActor @Sendable (Action) -> Void) {
-        self.deliver = deliver
+        // Replacing and cancelling effects also happen on the main actor, so checking here, after the
+        // hop, leaves no gap in which a cancel can land before the action is delivered.
+        self.deliver = { action in
+            guard !Task.isCancelled else { return }
+            deliver(action)
+        }
     }
 
-    /// Sends an action to the store on the main actor, returning once the reducer has run.
+    /// Sends an action on the main actor, returning once the reducer has run. Dropped if the task is cancelled.
     public func callAsFunction(_ action: sending Action) async {
         await deliver(action)
     }
