@@ -1,3 +1,6 @@
+#if canImport(Dispatch)
+import Dispatch
+#endif
 import Foundation
 import Observation
 import Testing
@@ -126,10 +129,10 @@ extension Trait where Self == TimeLimitTrait {
 }
 #endif
 
-#if !os(WASI)
-/// Synchronous because `Thread.isMainThread` can't be called from an async context.
-nonisolated func isOnMainThread() -> Bool {
-    Thread.isMainThread
+#if canImport(Dispatch)
+/// Synchronous because `DispatchSemaphore.wait` can't be called from an async context.
+nonisolated func blockUntilSignalled(_ semaphore: DispatchSemaphore) -> DispatchTimeoutResult {
+    semaphore.wait(timeout: .now() + .seconds(5))
 }
 #endif
 

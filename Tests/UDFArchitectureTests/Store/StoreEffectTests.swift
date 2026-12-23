@@ -1,3 +1,6 @@
+#if canImport(Dispatch)
+import Dispatch
+#endif
 import Testing
 @_spi(Testing) @testable import UDFArchitecture
 
@@ -25,22 +28,29 @@ import Testing
         #expect(store.events == ["child:hello"])
     }
 
-    // wasip1 is single-threaded, so everything runs on the main thread there.
-    #if !os(WASI)
-    @Test func effectsRunOffTheMainActor() async throws {
-        #expect(isOnMainThread())
-
-        let ranOnMainThread = EffectRecorder<Bool>()
+    // Without Dispatch (WebAssembly) there is a single thread, so nothing can run off the main actor.
+    #if canImport(Dispatch)
+    @Test func effectsRunOffTheMainActor() async {
+        let started = Signal<Void>()
+        let release = Signal<Void>()
+        let finished = DispatchSemaphore(value: 0)
         let store = Store<Log, LogAction>(
             initialState: Log(),
             reducer: Reducer { _, _ in
-                .async { _ in ranOnMainThread.record(isOnMainThread()) }
+                .async { _ in
+                    started.fire()
+                    _ = await release.wait()
+                    finished.signal()
+                }
             }
         )
         store.send(.record("start"))
 
-        try await store.settled()
-        #expect(ranOnMainThread.values == [false])
+        // The effect's task starts on the main actor, so it has to hop off before the block below.
+        _ = await started.wait()
+        release.fire()
+        // Blocks the main actor on purpose: a timeout means the effect needed it to resume.
+        #expect(blockUntilSignalled(finished) == .success)
     }
     #endif
 }
