@@ -14,7 +14,7 @@ final class EffectTasks: Sendable {
         }
     }
     
-    func remove<Id: EffectId>(id: Id) {
+    func cancel<Id: EffectId>(id: Id) {
         let key = AnyHashable(id)
         identifiedTasksBox.withValue { dict in
             dict[key]?.cancel()

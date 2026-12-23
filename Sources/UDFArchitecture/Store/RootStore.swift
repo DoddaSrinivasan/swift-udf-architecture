@@ -4,8 +4,7 @@ import Observation
 final class RootStore<State, Action> {
     private(set) var state: State
     private let reducer: Reducer<State, Action>
-    /// Holds tasks for running Effects in a thread-safe container
-    private let tasks = EffectTasks()
+    private let runner = EffectRunner<Action>()
 
     init(
         initialState: State,
@@ -20,11 +19,11 @@ final class RootStore<State, Action> {
         guard let effect = reducer.reduce(state, action) else {
             return
         }
-        run(effect)
+        runner.run(effect, send: makeSend())
     }
 
-    private func run(_ effect: Effect<Action>) {
-        let sender = Send<Action> { [weak self] action in
+    private func makeSend() -> Send<Action> {
+        Send { [weak self] action in
             guard let self else {
                 assertionFailure(
                     """
@@ -38,27 +37,6 @@ final class RootStore<State, Action> {
                 return
             }
             self.send(action)
-        }
-        
-        // Remove existing Store task if present
-        tasks.remove(id: effect.id)
-
-        // Weak, so a running effect can't keep the store alive and block its deinit cancellation.
-        let task = Task { [weak tasks = self.tasks] in
-            await effect.run(sender)
-
-            // Remove finished effect, if not cancelled
-            // We could have cancelled the task above with same Id
-            if !Task.isCancelled {
-                tasks?.remove(id: effect.id)
-            }
-        }
-
-        switch effect.owner {
-        case .store:
-            tasks.store(id: effect.id, task: task)
-        case .application:
-            break
         }
     }
 }
