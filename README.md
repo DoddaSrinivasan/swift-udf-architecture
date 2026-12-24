@@ -24,6 +24,7 @@ The same `State` / `Action` / `Reducer` runs on:
 - [WebAssembly](#webassembly)
 - [Concurrency and cancellation](#concurrency-and-cancellation)
 - [Testing](#testing)
+- [AI skills](#ai-skills)
 - [Design](#design)
 - [Building from source](#building-from-source)
 - [License](#license)
@@ -395,6 +396,29 @@ or use `waitUntil`.
 
 Under the WebAssembly test runner a sleeping task holds up every other task until it wakes, so a
 sleep anywhere in a test there delays all of them.
+
+## AI skills
+
+Two [Agent Skills](https://agentskills.io) teach coding agents how to use this library:
+
+- [`udf-feature`](skills/udf-feature/SKILL.md): building a feature, effects and ids, SwiftUI, child
+  features.
+- [`udf-testing`](skills/udf-testing/SKILL.md): testing through a real `Store` without sleeping.
+
+In Claude Code:
+
+```
+/plugin marketplace add DoddaSrinivasan/swift-udf-architecture
+/plugin install swift-udf-architecture@swift-udf-architecture
+```
+
+For other agents:
+
+```sh
+npx skills add DoddaSrinivasan/swift-udf-architecture
+```
+
+Their examples are compiled and tested with the library.
 
 ## Design
 

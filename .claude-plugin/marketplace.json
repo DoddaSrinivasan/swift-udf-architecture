@@ -1,0 +1,16 @@
+{
+  "name": "swift-udf-architecture",
+  "owner": {
+    "name": "Srinivasan Dodda"
+  },
+  "metadata": {
+    "description": "AI skills for the UDFArchitecture Swift library"
+  },
+  "plugins": [
+    {
+      "name": "swift-udf-architecture",
+      "source": "./",
+      "description": "Build and test features with the UDFArchitecture Swift library"
+    }
+  ]
+}

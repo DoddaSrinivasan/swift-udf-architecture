@@ -1,0 +1,13 @@
+{
+  "name": "swift-udf-architecture",
+  "version": "0.2.0",
+  "description": "Build and test features with the UDFArchitecture Swift library",
+  "author": {
+    "name": "Srinivasan Dodda",
+    "url": "https://github.com/DoddaSrinivasan"
+  },
+  "homepage": "https://github.com/DoddaSrinivasan/swift-udf-architecture",
+  "repository": "https://github.com/DoddaSrinivasan/swift-udf-architecture",
+  "license": "MIT",
+  "keywords": ["swift", "swiftui", "udf", "unidirectional-data-flow", "swift-concurrency", "testing"]
+}
