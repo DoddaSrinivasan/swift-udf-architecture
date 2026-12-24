@@ -150,6 +150,9 @@ A reducer changes state for an action and returns **at most one** effect, or `.n
 - `State` must be a class, because the reducer mutates it in place through its immutable `state`
   parameter. With a struct, the first mutation does not compile.
 
+Work that applies to many actions, such as logging or tracing, wraps a reducer from outside. See
+[Cross-cutting reducers](#cross-cutting-reducers).
+
 ### Effect
 
 An `Effect` is a piece of async work. It can perform side effects (networking, persistence,
@@ -293,9 +296,44 @@ let reducer = makeSearchReducer(api: api)
   returned untouched.
 - **Chaining.** Decorators stack: in `reducer.logged(…).traced(…)`, the last one applied is the
   outermost.
-- **Context.** A task-local value set around `run()` is visible in the effect's work and in the
-  reducers of the actions it sends. A tracing decorator can use this to link each action to the effect
-  that sent it.
+A decorator can also pass context along. A task-local value set around `run()` is visible in the
+effect's work and in the reducers of the actions it sends, because a reducer runs in the task that
+called `send`. That is enough to trace every action and effect of a store, with each action's span
+parented to the effect that sent it:
+
+```swift
+enum Tracing {
+    @TaskLocal static var span: Span?
+}
+
+extension Reducer {
+    func traced(name: @escaping @Sendable (Action) -> String?) -> Reducer {
+        Reducer { state, action in
+            guard let name = name(action) else {
+                return reduce(state, action)
+            }
+            let span = startSpan(name, parent: Tracing.span)
+            let effect = Tracing.$span.withValue(span) { reduce(state, action) }
+            guard let effect else {
+                span.end()
+                return .none
+            }
+            return effect.wrap { run in
+                defer { span.end() }
+                await Tracing.$span.withValue(span) { await run() }
+            }
+        }
+    }
+}
+```
+
+`Span` and `startSpan` stand for your tracing library. The span type has to be `Sendable`.
+
+- The span is current during `reduce`, so the reducers and decorators inside this one see it.
+- Without an effect the span ends at once. With one, `defer` ends it when the work finishes or is
+  cancelled. That covers `.cancel(id:)` too, whose wrapper runs around empty work.
+- Whatever the effect calls can read the span, such as an HTTP client that adds a trace header for
+  your backend.
 
 The library ships no logging or tracing of its own.
 
@@ -466,8 +504,9 @@ sleep anywhere in a test there delays all of them.
 Two [Agent Skills](https://agentskills.io) teach coding agents how to use this library:
 
 - [`udf-feature`](skills/udf-feature/SKILL.md): building a feature, effects and ids, SwiftUI, child
-  features.
-- [`udf-testing`](skills/udf-testing/SKILL.md): testing through a real `Store` without sleeping.
+  features, and reducer decorators for logging or tracing.
+- [`udf-testing`](skills/udf-testing/SKILL.md): testing features and decorators through a real `Store`
+  without sleeping.
 
 In Claude Code:
 

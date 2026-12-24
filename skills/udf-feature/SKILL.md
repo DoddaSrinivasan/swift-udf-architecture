@@ -1,6 +1,6 @@
 ---
 name: udf-feature
-description: Build or change features with the UDFArchitecture Swift library (swift-udf-architecture) - State, Action, Reducer, Store, Effect, EffectOwner, Send, scope. Use when code imports UDFArchitecture, or when asked to add a screen, action, async work, debounce, cancellation, binding or child feature to an app that uses it. For tests, use udf-testing.
+description: Build or change features with the UDFArchitecture Swift library (swift-udf-architecture) - State, Action, Reducer, Store, Effect, EffectOwner, Send, scope. Use when code imports UDFArchitecture, or when asked to add a screen, action, async work, debounce, cancellation, binding, child feature, or logging, tracing or another reducer decorator (Effect.wrap) to an app that uses it. For tests, use udf-testing.
 ---
 
 # Building a feature with UDFArchitecture
@@ -45,6 +45,7 @@ tested with the library, so follow them when this text and your memory of the AP
 | Stop running work | `.cancel(id: FeedEffectId.load)` |
 | Send a follow-up action | `.action(.reload)` |
 | Fire-and-forget work that must outlive the screen | `.async(owner: .application) { _ in … }` |
+| Surround an effect's work: log it, time it, pass context | `effect.wrap { run in … await run() … }` |
 
 An effect built in a helper function has the type `Effect<FeedAction>`. The reducer returns an optional of
 it, and `.none` is `nil`.
@@ -109,10 +110,15 @@ own the save and have the effect await that service.
 Make the view and the dependency protocol public. State, Action and the reducer factory can stay internal;
 tests reach them with `@testable import`.
 
-## Child features
+## Child features and decorators
 
-For `scope`, reusing a child reducer in a parent, wrapping a reducer, and features that need to talk to
-each other, read [`references/composition.md`](references/composition.md).
+For `scope`, reusing a child reducer in a parent, and features that need to talk to each other, read
+[`references/composition.md`](references/composition.md).
+
+The same file covers decorators: an extension that takes a reducer and returns a new one, for logging,
+tracing or anything else that applies to many actions.
+[`examples/LoggedReducer.swift`](examples/LoggedReducer.swift) is a compiled one. Apply a decorator where
+the store is created, never inside a feature's reducer.
 
 ## Before you finish
 
@@ -122,5 +128,6 @@ each other, read [`references/composition.md`](references/composition.md).
 - [ ] Saves run one at a time and are never replaced by id
 - [ ] Loading flags reset on success, failure and cancellation
 - [ ] Dependencies and delays are injected through the reducer factory
+- [ ] Logging and tracing are in a reducer decorator, and it uses `wrap`, not a rebuilt `.async`
 
 Full reference: the [README](https://github.com/DoddaSrinivasan/swift-udf-architecture#readme).

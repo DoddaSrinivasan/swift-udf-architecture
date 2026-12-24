@@ -37,6 +37,10 @@ These look like bugs and are not. Don't change them.
 - `Store` has no `State: Observable` constraint, because that breaks the Skip build. APIs that need
   observation are extensions with `where State: Observable`.
 - An action sent from a cancelled effect is dropped.
+- A wrapped `.cancel(id:)` is a run effect with empty work. It replaces the running effect, which cancels
+  it, and its wrapper runs. This is what lets a decorator finish what it started for a cancel.
+- `send` runs the reducer in the task that called it. Reducer decorators rely on this to pass task-local
+  context, so don't add a task hop between the two.
 
 ## Decided against
 

@@ -72,10 +72,50 @@ created: `makeSearchReducer(…).logged(to: log) { … }`.
 - Call `run()` once. The code after it also runs when the effect was cancelled; check `Task.isCancelled`
   to tell the two apart.
 - A wrapped `.cancel(id:)` still cancels, and its wrapper runs around empty work.
-- Take an `(Action) -> String?` closure to choose the actions, and return the inner effect untouched for `nil`.
+- Take an `(Action) -> String?` closure to choose the actions, and return the inner effect untouched for
+  `nil`.
 - The last decorator applied is the outermost.
-- To pass context along, set a task-local around `run()`. The effect's work sees it, and so do the reducers
-  of the actions the effect sends.
+
+## Pass context through effects
+
+A task-local value set around `run()` is visible in the effect's work and in the reducers of the actions it
+sends, because a reducer runs in the task that called `send`. Use it to trace every action and effect of a
+store, with each action's span parented to the effect that sent it:
+
+```swift
+enum Tracing {
+    @TaskLocal static var span: Span?
+}
+
+extension Reducer {
+    func traced(name: @escaping @Sendable (Action) -> String?) -> Reducer {
+        Reducer { state, action in
+            guard let name = name(action) else {
+                return reduce(state, action)
+            }
+            let span = startSpan(name, parent: Tracing.span)
+            let effect = Tracing.$span.withValue(span) { reduce(state, action) }
+            guard let effect else {
+                span.end()
+                return .none
+            }
+            return effect.wrap { run in
+                defer { span.end() }
+                await Tracing.$span.withValue(span) { await run() }
+            }
+        }
+    }
+}
+```
+
+`Span` and `startSpan` stand for the app's tracing library. The span type has to be `Sendable`.
+
+- Set the value around `reduce` as well as around `run()`, so the reducers and decorators inside see it.
+- End the span at once when there is no effect, and in a `defer` when there is one. The `defer` also runs
+  when the effect is cancelled, and for a wrapped `.cancel(id:)`.
+- Read the parent from the task-local before starting the span. For an action sent by a view it is `nil`.
+- Don't start a `Task {}` to finish the span or to do the decorator's own work: it loses the context and
+  escapes `settled()`.
 
 ## Lifetime
 
