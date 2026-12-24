@@ -1,6 +1,6 @@
 ---
 name: udf-testing
-description: Write or fix tests for features built with the UDFArchitecture Swift library (swift-udf-architecture), using a real Store with settled() and waitUntil(timeout:). Use when testing a reducer, effect, debounce or cancellation in code that imports UDFArchitecture, or when such tests are flaky, hang, sleep, poll, or throw SettleTimeout.
+description: Write or fix tests for features built with the UDFArchitecture Swift library (swift-udf-architecture), using a real Store with settled() and waitUntil(timeout:). Use when testing a reducer, reducer decorator, effect, debounce or cancellation in code that imports UDFArchitecture, or when such tests are flaky, hang, sleep, poll, or throw SettleTimeout.
 ---
 
 # Testing a UDFArchitecture feature
@@ -55,6 +55,18 @@ after one second by default. On a scoped store it waits for the whole root.
 **`waitUntil`** returns a `Bool`, so wrap it in `#expect`. Always pass a timeout in tests: without one, a
 condition that never holds hangs the run. It needs an `@Observable` State and OS 26 on Apple platforms, so
 mark the test `@available(anyAppleOS 26.0, *)`.
+
+## Testing a reducer decorator
+
+A decorator such as `reducer.logged(…)` (see the `udf-feature` skill) is tested the same way. Wrap a small
+reducer, give the decorator a `Sendable` sink that records what it did, send, call `settled()`, then assert.
+[`examples/LoggedReducerTests.swift`](examples/LoggedReducerTests.swift) shows it.
+
+- `settled()` also waits for the code a decorator runs after `run()`, so everything is recorded once it
+  returns.
+- Cover an action with an effect, one without, a `.cancel(id:)`, and an effect that is replaced. A
+  decorator has to handle all four.
+- For a decorator that passes context, record the task-local inside the test reducer and inside its effect.
 
 ## Never
 
