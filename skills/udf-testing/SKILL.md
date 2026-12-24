@@ -16,6 +16,7 @@ run with the library. Copy its mock and its shape.
 
 ```swift
 import Testing
+@testable import SearchFeature   // the feature's module, when its State and reducer are internal
 @_spi(Testing) import UDFArchitecture
 ```
 
@@ -36,7 +37,7 @@ import Testing
 4. Assert the final state.
 
 The mock decides when an effect continues. That makes the in-flight state observable and removes every
-timing guess.
+timing guess. Give the mock one stream per kind of request (`nextLoad()`, `nextSave()`).
 
 ## Which wait
 
@@ -44,6 +45,7 @@ timing guess.
 | --- | --- |
 | The effects finish | `try await store.settled()` |
 | Something must **not** happen | `try await store.settled()`, then assert it didn't |
+| No **extra** request was made | Answer only the expected ones. `settled()` throws if another is waiting |
 | An effect never ends (a subscription, polling) | `#expect(await store.waitUntil(timeout: .seconds(1)) { … })` |
 
 **`settled()`** returns once no effect started through the store is running. That includes follow-up
@@ -66,6 +68,8 @@ mark the test `@available(anyAppleOS 26.0, *)`.
 - **`SettleTimeout`**: an effect is still running. Either the mock was never told to answer, or the effect
   never ends. Release the mock, cancel the effect through its action, or use `waitUntil`. Raising the
   timeout is rarely the fix.
+- **The time limit is reached**: the test waits for a request the feature never made. Check that the action
+  starts the effect, and that a guard in the reducer didn't return early.
 - **State didn't change after `settled()`**: the effect was probably cancelled, so its `send` was dropped.
   Look for another effect with the same id.
 - **Assertion "sent after Store was deallocated"**: the test released the store too early, or the code sends

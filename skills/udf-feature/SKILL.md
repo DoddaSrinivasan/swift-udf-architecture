@@ -38,11 +38,28 @@ tested with the library, so follow them when this text and your memory of the AP
 
 | Need | Use |
 | --- | --- |
-| Restart, debounce or replace earlier work | `.async(id: FeedEffectId.load) { send in … }` |
+| Restart, debounce or replace earlier **reads** | `.async(id: FeedEffectId.load) { send in … }` |
 | Independent work that must never be replaced | `.async { send in … }` |
 | Stop running work | `.cancel(id: FeedEffectId.load)` |
 | Send a follow-up action | `.action(.reload)` |
 | Fire-and-forget work that must outlive the screen | `.async(owner: .application) { _ in … }` |
+
+An effect built in a helper function has the type `Effect<FeedAction>`. The reducer returns an optional of
+it, and `.none` is `nil`.
+
+**Loading once**
+
+`onAppear` can fire again, and buttons get tapped twice. When a second run would be wrong, guard on state in
+the reducer: `guard !state.isLoading else { return .none }`.
+
+**Saving**
+
+Don't replace a save by id. Cancelling it can't recall a request that already left, so the older save can
+still reach the server last. Run one at a time instead: keep an `isSaving` flag, let changes made during a
+save only update state, and when the save finishes, save again if state has moved on.
+
+A `.store` save is cancelled when its screen goes away. If it has to finish and report failure, let a service
+own the save and have the effect await that service.
 
 **Ids**
 
@@ -77,11 +94,18 @@ tested with the library, so follow them when this text and your memory of the AP
 - For toggles, sliders and pickers use the binding helper, which sends an action:
   `Toggle("Alerts", isOn: store.binding(\.alerts, send: FeedAction.alertsToggled))`.
   It isn't available on Android or the web; there, write `Binding(get:set:)` with `store.send` in `set`.
+- For a control in a list row, send an action with the row's id from a `Button`, or use
+  `Binding(get:set:)`. `store.binding` needs a key path to the value.
 - For text, either send every change and debounce in the reducer with a fixed effect id (testable, as in
   the example), or keep an `@State` draft and send when typing pauses.
 - Focus, scroll position and sheet state can stay in view `@State` when the feature doesn't need them.
 - For `.refreshable`, send the action, then wait on state (OS 26 or later on Apple platforms):
   `await store.waitUntil { !$0.isRefreshing }`.
+
+## Features in their own module
+
+Make the view and the dependency protocol public. State, Action and the reducer factory can stay internal;
+tests reach them with `@testable import`.
 
 ## Child features
 
@@ -92,7 +116,8 @@ For `scope`, reusing a child reducer in a parent, and features that need to talk
 
 - [ ] No write to state outside a reducer
 - [ ] No `Task {}` in a reducer or an effect
-- [ ] Every effect id is a private enum case, with an instance id where instances share a root
+- [ ] Every explicit effect id is a private enum case, with an instance id where instances share a root
+- [ ] Saves run one at a time and are never replaced by id
 - [ ] Loading flags reset on success, failure and cancellation
 - [ ] Dependencies and delays are injected through the reducer factory
 
