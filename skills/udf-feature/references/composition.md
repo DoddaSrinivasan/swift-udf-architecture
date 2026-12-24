@@ -38,10 +38,10 @@ func makeAppReducer(api: ProfileAPI) -> Reducer<AppState, AppAction> {
 `map` keeps the effect's id and owner. The ids of every composed feature therefore share one root store,
 which is why each feature needs its own private enum.
 
-## Wrap a reducer
+## Decorate a reducer
 
-Logging, tracing and timing apply to many actions. Don't add them to each feature's reducer. Write an
-extension that takes a reducer and returns a new one, and cover the effect's work with `wrap`:
+Logging, tracing and timing apply to many actions. Don't add them to each feature's reducer. Write a
+decorator: an extension that takes a reducer and returns a new one. Cover the effect's work with `wrap`:
 
 ```swift
 extension Reducer {
@@ -114,6 +114,12 @@ extension Reducer {
 - End the span at once when there is no effect, and in a `defer` when there is one. The `defer` also runs
   when the effect is cancelled, and for a wrapped `.cancel(id:)`.
 - Read the parent from the task-local before starting the span. For an action sent by a view it is `nil`.
+- A span ends with its own effect. The effects started by the actions it sends run on their own, so a
+  child span can end after its parent. The parent is always still open when the child starts.
+- A long-lived effect keeps its span open for as long as it runs. Return `nil` from `name` for such an
+  action when that isn't wanted.
+- Apply the decorator where the store is created. If it decorates a child reducer and the parent drops
+  that reducer's effect, the wrapper never runs and the span never ends.
 - Don't start a `Task {}` to finish the span or to do the decorator's own work: it loses the context and
   escapes `settled()`.
 

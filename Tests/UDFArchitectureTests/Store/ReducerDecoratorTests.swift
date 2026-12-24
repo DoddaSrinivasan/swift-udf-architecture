@@ -38,6 +38,7 @@ import Testing
             "load/effect.run/loaded/effect.run",
             "load/effect.run/loaded/effect.run/finished"
         ])
+        #expect(recorder.contexts.allSatisfy { !$0.startedAfterParentEnded })
     }
 
     // Whatever the effect calls, such as an HTTP client adding a header, reads the same value.
@@ -68,6 +69,29 @@ import Testing
         #expect(recorder.contexts.allSatisfy { $0.ended && !$0.cancelled })
     }
 
+    @Test func contextEndsWithItsOwnEffectNotTheEffectsItsActionsStart() async throws {
+        let started = Signal<Void>()
+        let gate = Signal<Void>()
+        let store = makeDecoratedStore()
+        store.send(.refresh(started: started, gate: gate))
+        let refresh = try #require(recorder.contexts.first)
+        _ = await started.wait()
+        _ = await refresh.didEnd.wait()
+
+        #expect(paths == [
+            "refresh",
+            "refresh/effect.run",
+            "refresh/effect.run/load",
+            "refresh/effect.run/load/effect.run"
+        ])
+        #expect(recorder.contexts.map(\.ended) == [true, true, false, false])
+
+        gate.fire()
+        try await store.settled()
+        #expect(recorder.contexts.count == 7)
+        #expect(recorder.contexts.allSatisfy { $0.ended && !$0.startedAfterParentEnded })
+    }
+
     @Test func cancelEndsItsOwnContextsAndThoseOfTheEffectItStops() async throws {
         let started = Signal<Void>()
         let store = makeDecoratedStore()
@@ -96,6 +120,39 @@ import Testing
         #expect(recorder.contexts.count == 7)
         #expect(recorder.contexts.allSatisfy { $0.ended })
         #expect(recorder.contexts.filter(\.cancelled).map(ObjectIdentifier.init) == [ObjectIdentifier(replaced)])
+    }
+
+    // No await between the sends, so the main actor can't start the first effect before it is replaced.
+    @Test func effectReplacedBeforeItStartsStillEndsItsContexts() async throws {
+        let store = makeDecoratedStore()
+        store.send(.load())
+        store.send(.load())
+        let replaced = try #require(recorder.contexts.first)
+        try await store.settled()
+
+        #expect(recorder.contexts.count == 7)
+        #expect(recorder.contexts.allSatisfy { $0.ended })
+        let cancelled = recorder.contexts.filter(\.cancelled)
+        #expect(cancelled.map(\.path) == ["load/effect.run"])
+        #expect(cancelled.first?.parent === replaced)
+    }
+
+    @Test func releasingTheStoreEndsTheContextsOfARunningEffect() async throws {
+        let started = Signal<Void>()
+        weak var released: Store<FlowState, FlowAction>?
+        do {
+            let store = makeDecoratedStore()
+            store.send(.load(started: started, gate: Signal()))
+            _ = await started.wait()
+            released = store
+        }
+        #expect(released == nil)
+        let load = try #require(recorder.contexts.first)
+        _ = await load.didEnd.wait()
+
+        #expect(paths == ["load", "load/effect.run"])
+        #expect(recorder.contexts.allSatisfy { $0.ended })
+        #expect(recorder.contexts.filter(\.cancelled).map(\.path) == ["load/effect.run"])
     }
 
     @Test func descendantsOfAnUnnamedActionAttachToTheNearestNamedAncestor() async throws {
@@ -161,6 +218,7 @@ private final class FlowState {
 }
 
 private enum FlowAction: Sendable {
+    case refresh(started: Signal<Void>, gate: Signal<Void>)
     case load(started: Signal<Void>? = nil, gate: Signal<Void>? = nil)
     case loaded
     case finished
@@ -168,6 +226,7 @@ private enum FlowAction: Sendable {
 
     var name: String {
         switch self {
+        case .refresh: "refresh"
         case .load: "load"
         case .loaded: "loaded"
         case .finished: "finished"
@@ -194,6 +253,8 @@ private func makeFlowReducer(seenByWork: EffectRecorder<String?>) -> Reducer<Flo
     Reducer { state, action in
         state.reducedIn.append(ContextRecorder.current?.path)
         switch action {
+        case let .refresh(started, gate):
+            return .action(.load(started: started, gate: gate))
         case let .load(started, gate):
             return .async(id: FlowEffectId.load) { send in
                 seenByWork.record(ContextRecorder.current?.path)
