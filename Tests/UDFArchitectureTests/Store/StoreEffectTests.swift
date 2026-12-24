@@ -117,6 +117,164 @@ import Testing
     }
 }
 
+@MainActor
+@Suite(.failsInsteadOfHanging) struct EffectWrapTests {
+    private enum Context {
+        @TaskLocal static var label: String?
+    }
+
+    private func makeStore(
+        outcomes: EffectRecorder<String>,
+        decorate: @escaping @MainActor (LogAction, Effect<LogAction>) -> Effect<LogAction>
+    ) -> Store<Log, LogAction> {
+        let inner = makeLogReducer(outcomes: outcomes)
+        return Store(
+            initialState: Log(),
+            reducer: Reducer { log, action in
+                inner.reduce(log, action).map { decorate(action, $0) }
+            }
+        )
+    }
+
+    private func makeContextStore(
+        emit: @escaping @MainActor (String) -> Effect<LogAction>
+    ) -> Store<Log, LogAction> {
+        Store(
+            initialState: Log(),
+            reducer: Reducer { log, action in
+                switch action {
+                case let .emit(event):
+                    return emit(event)
+                case let .record(event):
+                    log.events.append("\(event):\(Context.label ?? "none")")
+                    return .none
+                default:
+                    return .none
+                }
+            }
+        )
+    }
+
+    @Test func wrapperSurroundsTheWork() async throws {
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes) { _, effect in
+            effect.wrap { run in
+                outcomes.record("before")
+                await run()
+                outcomes.record("after")
+            }
+        }
+        store.send(.run(id: "x", label: "x"))
+        try await store.settled()
+        #expect(outcomes.values == ["before", "x:done", "after"])
+        #expect(store.events == ["x:done"])
+    }
+
+    @Test func lastWrapperAppliedIsOutermost() async throws {
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes) { _, effect in
+            effect
+                .wrap { run in
+                    outcomes.record("first:before")
+                    await run()
+                    outcomes.record("first:after")
+                }
+                .wrap { run in
+                    outcomes.record("last:before")
+                    await run()
+                    outcomes.record("last:after")
+                }
+        }
+        store.send(.run(id: "x", label: "x"))
+        try await store.settled()
+        #expect(outcomes.values == ["last:before", "first:before", "x:done", "first:after", "last:after"])
+    }
+
+    @Test func wrappedEffectIsReplacedByTheSameId() async throws {
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes) { _, effect in
+            effect.wrap { run in await run() }
+        }
+        store.send(.run(id: "x", label: "first", gate: Signal()))
+        store.send(.run(id: "x", label: "second"))
+        try await store.settled()
+        #expect(Set(outcomes.values) == ["first:cancelled", "second:done"])
+        #expect(store.events == ["second:done"])
+    }
+
+    @Test func wrappedEffectIsStoppedByCancel() async throws {
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes) { action, effect in
+            if case .cancel = action { return effect }
+            return effect.wrap { run in await run() }
+        }
+        store.send(.run(id: "x", label: "x", gate: Signal()))
+        store.send(.cancel(id: "x"))
+        try await store.settled()
+        #expect(outcomes.values == ["x:cancelled"])
+        #expect(store.events.isEmpty)
+    }
+
+    @Test func wrappedCancelStopsTheRunningEffectAndRunsItsWrapper() async throws {
+        let outcomes = EffectRecorder<String>()
+        let store = makeStore(outcomes: outcomes) { action, effect in
+            guard case .cancel = action else { return effect }
+            return effect.wrap { run in
+                await run()
+                outcomes.record("wrapper:\(Task.isCancelled ? "cancelled" : "done")")
+            }
+        }
+        store.send(.run(id: "x", label: "x", gate: Signal()))
+        store.send(.cancel(id: "x"))
+        try await store.settled()
+        #expect(outcomes.values.sorted() == ["wrapper:done", "x:cancelled"])
+        #expect(store.events.isEmpty)
+    }
+
+    @Test func mapKeepsTheWrapper() async throws {
+        let outcomes = EffectRecorder<String>()
+        let store = Store<Log, LogAction>(
+            initialState: Log(),
+            reducer: Reducer { log, action in
+                guard case let .child(childAction) = action else { return .none }
+                return childReducer.reduce(log, childAction)?
+                    .wrap { run in
+                        outcomes.record("before")
+                        await run()
+                        outcomes.record("after")
+                    }
+                    .map { .child($0) }
+            }
+        )
+        store.send(.child(.echo("hello")))
+        try await store.settled()
+        #expect(outcomes.values == ["before", "after"])
+        #expect(store.events == ["child:hello"])
+    }
+
+    @Test func taskLocalSetInAWrapperReachesTheReducer() async throws {
+        let store = makeContextStore { event in
+            Effect.action(.record(event)).wrap { run in
+                await Context.$label.withValue("wrapper") { await run() }
+            }
+        }
+        store.send(.emit("hi"))
+        try await store.settled()
+        #expect(store.events == ["hi:wrapper"])
+    }
+
+    @Test func taskLocalSetInAnEffectReachesTheReducer() async throws {
+        let store = makeContextStore { event in
+            .async { send in
+                await Context.$label.withValue("effect") { await send(.record(event)) }
+            }
+        }
+        store.send(.emit("hi"))
+        try await store.settled()
+        #expect(store.events == ["hi:effect"])
+    }
+}
+
 // The store is released in these tests, so there is nothing to call `settled()` on: each effect
 // reports through a signal instead.
 @MainActor

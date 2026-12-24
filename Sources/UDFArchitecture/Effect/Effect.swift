@@ -78,4 +78,14 @@ extension Effect {
         }
         return Effect<NewAction>(anyId: id, owner: owner, operation: newOperation)
     }
+
+    /// Surrounds the effect's work with `body`, keeping its id and owner. A wrapped cancel still cancels.
+    public func wrap(
+        _ body: @escaping @Sendable (_ run: @Sendable () async -> Void) async -> Void
+    ) -> Effect {
+        let work = run
+        return Effect(anyId: id, owner: owner, operation: .run { send in
+            await body { await work(send) }
+        })
+    }
 }

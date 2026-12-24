@@ -38,6 +38,45 @@ func makeAppReducer(api: ProfileAPI) -> Reducer<AppState, AppAction> {
 `map` keeps the effect's id and owner. The ids of every composed feature therefore share one root store,
 which is why each feature needs its own private enum.
 
+## Wrap a reducer
+
+Logging, tracing and timing apply to many actions. Don't add them to each feature's reducer. Write an
+extension that takes a reducer and returns a new one, and cover the effect's work with `wrap`:
+
+```swift
+extension Reducer {
+    func logged(
+        to log: @escaping @Sendable (String) -> Void,
+        name: @escaping @Sendable (Action) -> String?
+    ) -> Reducer {
+        Reducer { state, action in
+            guard let name = name(action) else {
+                return reduce(state, action)
+            }
+            log("\(name): received")
+            return reduce(state, action)?.wrap { run in
+                log("\(name): effect started")
+                await run()
+                log("\(name): effect \(Task.isCancelled ? "cancelled" : "finished")")
+            }
+        }
+    }
+}
+```
+
+This is [`examples/LoggedReducer.swift`](../examples/LoggedReducer.swift). Apply it where the store is
+created: `makeSearchReducer(…).logged(to: log) { … }`.
+
+- Use `wrap`, not a new `.async`. It keeps the effect's id and owner, so replacing and cancelling still
+  work.
+- Call `run()` once. The code after it also runs when the effect was cancelled; check `Task.isCancelled`
+  to tell the two apart.
+- A wrapped `.cancel(id:)` still cancels, and its wrapper runs around empty work.
+- Take an `(Action) -> String?` closure to choose the actions, and return the inner effect untouched for `nil`.
+- The last decorator applied is the outermost.
+- To pass context along, set a task-local around `run()`. The effect's work sees it, and so do the reducers
+  of the actions the effect sends.
+
 ## Lifetime
 
 A scoped store holds its parent weakly. This is intended: a child must not keep its parent alive.
