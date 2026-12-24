@@ -58,7 +58,7 @@ mark the test `@available(anyAppleOS 26.0, *)`.
 
 ## Testing a reducer decorator
 
-A decorator such as `reducer.logged(…)` (see the `udf-feature` skill) is tested the same way. Wrap a small
+A decorator such as `reducer.logged(…)` (see the `udf-feature` skill) is tested the same way. Decorate a small
 reducer, give the decorator a `Sendable` sink that records what it did, send, call `settled()`, then assert.
 [`examples/LoggedReducerTests.swift`](examples/LoggedReducerTests.swift) shows it.
 

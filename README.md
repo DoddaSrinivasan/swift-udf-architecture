@@ -150,7 +150,7 @@ A reducer changes state for an action and returns **at most one** effect, or `.n
 - `State` must be a class, because the reducer mutates it in place through its immutable `state`
   parameter. With a struct, the first mutation does not compile.
 
-Work that applies to many actions, such as logging or tracing, wraps a reducer from outside. See
+Work that applies to many actions, such as logging or tracing, decorates a reducer from outside. See
 [Cross-cutting reducers](#cross-cutting-reducers).
 
 ### Effect
@@ -258,8 +258,9 @@ parent actions.
 
 ### Cross-cutting reducers
 
-Logging and tracing apply to many actions and don't belong in a feature's reducer. Write them as an
-extension that takes a reducer and returns a new one, and use `wrap` to cover the effect too:
+Logging and tracing apply to many actions and don't belong in a feature's reducer. Write them as a
+decorator: an extension that takes a reducer and returns a new one. Use `wrap` to cover the effect
+too:
 
 ```swift
 extension Reducer {
@@ -332,6 +333,10 @@ extension Reducer {
 - The span is current during `reduce`, so the reducers and decorators inside this one see it.
 - Without an effect the span ends at once. With one, `defer` ends it when the work finishes or is
   cancelled. That covers `.cancel(id:)` too, whose wrapper runs around empty work.
+- A span ends with its own effect. The effects started by the actions it sends run on their own, so
+  their spans can end later. The parent is always still open when they start.
+- A long-lived effect, such as a subscription, keeps its span open for as long as it runs. Return
+  `nil` from `name` for such an action if you don't want that.
 - Whatever the effect calls can read the span, such as an HTTP client that adds a trace header for
   your backend.
 

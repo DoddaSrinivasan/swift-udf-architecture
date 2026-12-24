@@ -4,11 +4,14 @@ import UDFArchitecture
 final class FakeContext: Sendable {
     let name: String
     let parent: FakeContext?
+    let startedAfterParentEnded: Bool
+    let didEnd = Signal<Void>()
     private let marks = EffectRecorder<Mark>()
 
     init(name: String, parent: FakeContext?) {
         self.name = name
         self.parent = parent
+        startedAfterParentEnded = parent?.ended ?? false
     }
 
     var path: String {
@@ -26,6 +29,7 @@ final class FakeContext: Sendable {
 
     func end() {
         marks.record(.ended)
+        didEnd.fire()
     }
 
     func markCancelled() {
