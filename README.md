@@ -163,6 +163,7 @@ analytics) and send actions back to the store.
 | `.cancel(id:)` | Cancels the store-owned effect with that `id`. To replace it, use `.async(id:)` with the same `id`. |
 | `.action(_:)` | Sends one action back to the store, asynchronously. |
 | `effect.map(_:)` | Converts an effect's actions, e.g. to embed a child feature's effect in its parent. |
+| `effect.wrap(_:)` | Surrounds an effect's work with your own code, e.g. to log or time it. |
 
 `id` is any `Hashable & Sendable` value. `owner` defaults to `.store`. Give each kind of work its
 own id, and never reuse one id for both a `.store` and an `.application` effect: they share one
@@ -187,6 +188,21 @@ rows. Give those ids an associated value that identifies the instance, like `ref
 A `private` or `internal` enum is `Sendable` automatically when its associated values are. A `public`
 one needs the conformance written out.
 
+`wrap` gives your closure the effect's work as `run`, and keeps the effect's id and owner:
+
+```swift
+effect.wrap { run in
+    let start = ContinuousClock.now
+    await run()
+    print("took \(ContinuousClock.now - start)")
+}
+```
+
+The closure is plain Swift concurrency: use `defer`, task-locals or a task group. When the effect is
+cancelled the closure still runs to its end, and `Task.isCancelled` is `true` in it. A wrapped
+`.cancel(id:)` still cancels the running effect. Its own work is empty, so `run` returns at once and
+the code around it runs as usual.
+
 ### EffectOwner
 
 - **`.store`** (default): the store tracks the effect. It is cancelled when an effect with the same
@@ -204,6 +220,8 @@ the store weakly.
 
 - **Main-actor delivery.** Awaiting `send` hops to the main actor and returns once the reducer has
   applied the action, so an effect's actions arrive in the order it sends them, on every platform.
+- **Same task.** The reducer runs in the task that called `send`, so it sees the task-local values
+  set there.
 - **Nothing from a cancelled effect.** An action sent after the effect was cancelled or replaced is
   dropped, so a late result never overwrites a newer one.
 - **No resurrection.** If the store has been deallocated, the action is dropped. Debug builds also
@@ -234,6 +252,52 @@ applies to chains: in `store.scope(…).scope(…)`, keep a reference to the mid
 as you use the last one.
 To reuse a child reducer, call it from the parent's reducer and `map` the effect it returns into
 parent actions.
+
+### Cross-cutting reducers
+
+Logging and tracing apply to many actions and don't belong in a feature's reducer. Write them as an
+extension that takes a reducer and returns a new one, and use `wrap` to cover the effect too:
+
+```swift
+extension Reducer {
+    func logged(
+        to log: @escaping @Sendable (String) -> Void,
+        name: @escaping @Sendable (Action) -> String?
+    ) -> Reducer {
+        Reducer { state, action in
+            guard let name = name(action) else {
+                return reduce(state, action)
+            }
+            log("\(name): received")
+            return reduce(state, action)?.wrap { run in
+                log("\(name): effect started")
+                await run()
+                log("\(name): effect \(Task.isCancelled ? "cancelled" : "finished")")
+            }
+        }
+    }
+}
+```
+
+```swift
+let reducer = makeSearchReducer(api: api)
+    .logged(to: { print($0) }) { action in
+        switch action {
+        case .queryChanged: "queryChanged"
+        case .resultsLoaded: nil
+        }
+    }
+```
+
+- **Filtering.** The `name` closure picks what is logged. For `nil`, the inner reducer's effect is
+  returned untouched.
+- **Chaining.** Decorators stack: in `reducer.logged(…).traced(…)`, the last one applied is the
+  outermost.
+- **Context.** A task-local value set around `run()` is visible in the effect's work and in the
+  reducers of the actions it sends. A tracing decorator can use this to link each action to the effect
+  that sent it.
+
+The library ships no logging or tracing of its own.
 
 ## SwiftUI
 

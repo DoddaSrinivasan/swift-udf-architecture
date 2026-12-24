@@ -26,6 +26,8 @@ tested with the library, so follow them when this text and your memory of the AP
 ## Reducer rules
 
 - Synchronous and fast. No `await`, no `Task {}`, no networking, storage, logging or analytics.
+  Logging and tracing go in a decorator around the reducer: see "Wrap a reducer" in
+  [`references/composition.md`](references/composition.md).
 - Returns one effect or `.none`. There is no `merge`. When one action needs two pieces of work, run
   them inside one effect (`async let` or a task group), or have the first effect send an action that
   starts the second.
@@ -109,8 +111,8 @@ tests reach them with `@testable import`.
 
 ## Child features
 
-For `scope`, reusing a child reducer in a parent, and features that need to talk to each other, read
-[`references/composition.md`](references/composition.md).
+For `scope`, reusing a child reducer in a parent, wrapping a reducer, and features that need to talk to
+each other, read [`references/composition.md`](references/composition.md).
 
 ## Before you finish
 

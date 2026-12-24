@@ -24,6 +24,16 @@ import Testing
         }
     }
 
+    @Test(arguments: [EffectOwner.store, .application])
+    func wrapKeepsIdAndOwnerSoReplacementStillWorks(owner: EffectOwner) {
+        let effect = Effect<LogAction>.async(id: "work", owner: owner) { _ in }
+
+        let wrapped = effect.wrap { run in await run() }
+
+        #expect(AnyHashable(wrapped.id) == AnyHashable("work"))
+        #expect(wrapped.owner == owner)
+    }
+
     @Test func effectsWithoutAnIdGetDistinctIds() {
         let first = Effect<LogAction>.async { _ in }
         let second = Effect<LogAction>.async { _ in }
