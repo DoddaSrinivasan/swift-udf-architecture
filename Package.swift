@@ -60,6 +60,21 @@ let package = Package(
             name: "UDFArchitectureTests",
             dependencies: ["UDFArchitecture"]
         ),
+        // The AI skills' examples, compiled and run here so they can't drift from the API.
+        .testTarget(
+            name: "SkillExamplesTests",
+            dependencies: ["UDFArchitecture"],
+            path: "skills",
+            exclude: [
+                "udf-feature/SKILL.md",
+                "udf-feature/references",
+                "udf-testing/SKILL.md"
+            ],
+            sources: [
+                "udf-feature/examples",
+                "udf-testing/examples"
+            ]
+        ),
     ],
     swiftLanguageModes: [.v6]
 )
