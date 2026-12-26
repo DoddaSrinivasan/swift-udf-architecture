@@ -207,8 +207,8 @@ cancelled the closure still runs to its end, and `Task.isCancelled` is `true` in
 the code around it runs as usual.
 
 The closure runs on the main actor, before and after `run()`, so keep it light. `run()` goes wherever
-the effect's work goes: `.async` work runs off the main actor, and `.action` stays on it. To move a
-heavy wrapper off the main actor, mark the closure `@concurrent`: `effect.wrap { @concurrent run in … }`.
+the effect's work goes: `.async` work runs off the main actor, and `.action` stays on it. Put heavy
+work in an actor or a `@concurrent` function and `await` it from the closure.
 
 ### EffectOwner
 
