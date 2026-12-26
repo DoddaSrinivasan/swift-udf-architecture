@@ -33,6 +33,32 @@ import Testing
         try await store.settled()
         #expect(store.events == events)
     }
+
+    @Test func mappedActionEffectsStayOnTheMainActor() async throws {
+        let store = makeStore()
+        let events = (0..<200).map(String.init)
+        for event in events {
+            store.send(.child(.echo(event)))
+        }
+        try await store.settled()
+        #expect(store.events == events.map { "child:\($0)" })
+    }
+
+    @Test func wrappedActionEffectsStayOnTheMainActor() async throws {
+        let inner = makeLogReducer(outcomes: EffectRecorder())
+        let store = Store<Log, LogAction>(
+            initialState: Log(),
+            reducer: Reducer { log, action in
+                inner.reduce(log, action)?.wrap { run in await run() }
+            }
+        )
+        let events = (0..<200).map(String.init)
+        for event in events {
+            store.send(.emit(event))
+        }
+        try await store.settled()
+        #expect(store.events == events)
+    }
     #endif
 
     @Test func mappedEffectDeliversParentActions() async throws {
@@ -66,7 +92,45 @@ import Testing
         // Blocks the main actor on purpose: a timeout means the effect needed it to resume.
         #expect(blockUntilSignalled(finished) == .success)
     }
+
+    @Test func wrappedEffectsRunOffTheMainActor() async {
+        let started = Signal<Void>()
+        let release = Signal<Void>()
+        let finished = DispatchSemaphore(value: 0)
+        let store = Store<Log, LogAction>(
+            initialState: Log(),
+            reducer: Reducer { _, _ in
+                Effect.async { _ in
+                    started.fire()
+                    _ = await release.wait()
+                    finished.signal()
+                }
+                .wrap { run in await run() }
+            }
+        )
+        store.send(.record("start"))
+
+        _ = await started.wait()
+        release.fire()
+        #expect(blockUntilSignalled(finished) == .success)
+    }
     #endif
+
+    @Test func wrapperStartsOnTheMainActor() async throws {
+        let startedOnMainActor = EffectRecorder<Bool>()
+        let store = Store<Log, LogAction>(
+            initialState: Log(),
+            reducer: Reducer { _, _ in
+                Effect.async { _ in }.wrap { run in
+                    startedOnMainActor.record(#isolation === MainActor.shared)
+                    await run()
+                }
+            }
+        )
+        store.send(.record("start"))
+        try await store.settled()
+        #expect(startedOnMainActor.values == [true])
+    }
 }
 
 @MainActor

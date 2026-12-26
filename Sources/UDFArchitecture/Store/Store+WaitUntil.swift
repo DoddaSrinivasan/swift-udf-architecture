@@ -29,7 +29,7 @@ extension Store where State: Observable {
         #else
         let matched = Task { await observeUntil(condition) }
         // Unstructured, so a sleep that is slow to notice cancellation can't hold up a wait that matched.
-        let timer = Task {
+        let timer = Task { @concurrent in
             try? await Task.sleep(for: timeout)
             matched.cancel()
         }

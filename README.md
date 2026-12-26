@@ -206,6 +206,10 @@ cancelled the closure still runs to its end, and `Task.isCancelled` is `true` in
 `.cancel(id:)` still cancels the running effect. Its own work is empty, so `run` returns at once and
 the code around it runs as usual.
 
+The closure runs on the main actor, before and after `run()`, so keep it light. `run()` goes wherever
+the effect's work goes: `.async` work runs off the main actor, and `.action` stays on it. To move a
+heavy wrapper off the main actor, mark the closure `@concurrent`: `effect.wrap { @concurrent run in … }`.
+
 ### EffectOwner
 
 - **`.store`** (default): the store tracks the effect. It is cancelled when an effect with the same
