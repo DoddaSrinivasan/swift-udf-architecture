@@ -66,7 +66,7 @@ extension Effect {
     }
     
     public static func action(_ action: Action) -> Effect<Action> where Action: Sendable {
-        Effect(id: UUID(), owner: .store, run: { send in await send(action) })
+        Effect(id: UUID(), owner: .store, run: { @MainActor send in await send(action) })
     }
     
     public func map<NewAction>(
