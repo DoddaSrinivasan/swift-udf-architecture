@@ -12,7 +12,9 @@ public struct Send<Action>: Sendable {
     }
 
     /// Sends an action on the main actor, returning once the reducer has run. Dropped if the task is cancelled.
-    public func callAsFunction(_ action: sending Action) async {
+    public nonisolated(nonsending) func callAsFunction(_ action: sending Action) async {
+        // Only saves a cancelled effect the hop: the check in `init` still decides.
+        guard !Task.isCancelled else { return }
         await deliver(action)
     }
 

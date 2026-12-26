@@ -8,6 +8,8 @@ extension Store where State: Observable {
         timeout: Duration? = nil,
         _ condition: @escaping @MainActor (State) -> Bool
     ) async -> Bool {
+        guard !condition(state) else { return true }
+
         guard let timeout else {
             let didMatch = await observeUntil(condition)
             return didMatch || condition(state)

@@ -21,6 +21,20 @@ import Testing
         #expect(store.events == ["hi"])
     }
 
+    // Order stands in for "never leaves the main actor": a hop to the thread pool shuffles it. Apple
+    // platforms only, because other executors don't run tasks first-in first-out.
+    #if canImport(Darwin)
+    @Test func actionEffectsStayOnTheMainActor() async throws {
+        let store = makeStore()
+        let events = (0..<200).map(String.init)
+        for event in events {
+            store.send(.emit(event))
+        }
+        try await store.settled()
+        #expect(store.events == events)
+    }
+    #endif
+
     @Test func mappedEffectDeliversParentActions() async throws {
         let store = makeStore()
         store.send(.child(.echo("hello")))

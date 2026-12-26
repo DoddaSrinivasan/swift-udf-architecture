@@ -223,6 +223,7 @@ the store weakly.
 
 - **Main-actor delivery.** Awaiting `send` hops to the main actor and returns once the reducer has
   applied the action, so an effect's actions arrive in the order it sends them, on every platform.
+  Order between different effects is not guaranteed, `.action` included.
 - **Same task.** The reducer runs in the task that called `send`, so it sees the task-local values
   set there.
 - **Nothing from a cancelled effect.** An action sent after the effect was cancelled or replaced is
