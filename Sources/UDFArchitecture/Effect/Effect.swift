@@ -10,7 +10,9 @@ public struct Effect<Action>: Sendable {
     public let owner: EffectOwner
     let operation: Operation
 
-    public var run: @Sendable (_ send: Send<Action>) async -> Void {
+    public var run: @Sendable (_ send: Send<Action>) async -> Void { work }
+
+    var work: Work {
         switch operation {
         case let .run(work): work
         case .cancel: { _ in }
@@ -35,8 +37,11 @@ public struct Effect<Action>: Sendable {
         self.operation = operation
     }
 
+    // Caller-isolated, so `map` and `wrap` add no hop to the thread pool around main-actor work.
+    typealias Work = nonisolated(nonsending) @Sendable (_ send: Send<Action>) async -> Void
+
     enum Operation: Sendable {
-        case run(@Sendable (_ send: Send<Action>) async -> Void)
+        case run(Work)
         case cancel
     }
 }
@@ -81,9 +86,11 @@ extension Effect {
 
     /// Surrounds the effect's work with `body`, keeping its id and owner. A wrapped cancel still cancels.
     public func wrap(
-        _ body: @escaping @Sendable (_ run: @Sendable () async -> Void) async -> Void
+        _ body: nonisolated(nonsending) @escaping @Sendable (
+            _ run: nonisolated(nonsending) @Sendable () async -> Void
+        ) async -> Void
     ) -> Effect {
-        let work = run
+        let work = work
         return Effect(anyId: id, owner: owner, operation: .run { send in
             await body { await work(send) }
         })

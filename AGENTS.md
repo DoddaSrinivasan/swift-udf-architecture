@@ -42,6 +42,20 @@ These look like bugs and are not. Don't change them.
 - `send` runs the reducer in the task that called it. Reducer decorators rely on this to pass task-local
   context, so don't add a task hop between the two.
 
+## Executor switches
+
+The package does not enable `NonisolatedNonsendingByDefault`, so a plain `async` function or closure
+leaves the caller's actor for the thread pool on entry. An effect's task starts on the main actor, so
+each such closure the library puts around the work costs a round trip there and back.
+
+- Code the library runs around an effect's work keeps the caller's actor: `Effect.Work`, the closures
+  `map` and `wrap` build, the `wrap` body and `Send.callAsFunction` are `nonisolated(nonsending)`.
+- Work passed to `.async` stays a plain `@Sendable` `async` closure, so it runs off the main actor.
+- Start an unstructured `Task` on the main actor only when its first lines need it. Otherwise mark it
+  `@concurrent`.
+- The `…StayOnTheMainActor` tests cover this on Apple platforms. To see what the compiler decided, read
+  the `// Isolation:` line and the `hop_to_executor` instructions in `swiftc -emit-sil` output.
+
 ## Decided against
 
 The reasons are in [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).

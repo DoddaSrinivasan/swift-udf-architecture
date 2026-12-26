@@ -72,6 +72,8 @@ created: `makeSearchReducer(…).logged(to: log) { … }`.
 - Call `run()` once. The code after it also runs when the effect was cancelled; check `Task.isCancelled`
   to tell the two apart.
 - A wrapped `.cancel(id:)` still cancels, and its wrapper runs around empty work.
+- The wrapper runs on the main actor, before and after `run()`. Keep it light, or mark a heavy one
+  `{ @concurrent run in … }`.
 - Take an `(Action) -> String?` closure to choose the actions, and return the inner effect untouched for
   `nil`.
 - The last decorator applied is the outermost.
